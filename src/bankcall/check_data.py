@@ -22,7 +22,8 @@ from __future__ import annotations
 
 import pandas as pd
 
-from bankcall.data import LEAKAGE_COLUMNS, load_with_timeline
+from bankcall.data import (EXPECTED_COLUMNS, EXPECTED_MACRO_SERIES, LEAKAGE_COLUMNS, MACRO_LAGS,
+                           load_with_timeline, macro_problems)
 from bankcall.paths import FIGURES, MACRO_CSV, PROCESSED, REPORTS
 
 # Proposed chronological split (finalized in Step 5). Boundaries are inclusive periods.
@@ -87,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
     lines += ["## 1. Basic profile", "",
               f"- rows: {len(df):,}; raw columns: 21",
               f"- subscription rate (y = yes): {df['target'].mean():.2%}",
-              f"- exact duplicate rows (raw columns): {df.drop(columns=['row_id']).duplicated().sum()}",
+              f"- exact duplicate rows (the 21 original columns only): {df[EXPECTED_COLUMNS].duplicated().sum()}",
               ""]
     cat_cols = [c for c in df.columns if pd.api.types.is_string_dtype(df[c]) and c not in ("y", "period")]
     unknown = {c: int((df[c] == "unknown").sum()) for c in cat_cols if (df[c] == "unknown").any()}
@@ -139,30 +140,44 @@ def main(argv: list[str] | None = None) -> int:
 
     # 6. macro alignment
     lines += ["## 6. External macro data alignment", ""]
+    macro_ok = True
     if MACRO_CSV.exists():
         macro = pd.read_csv(MACRO_CSV, index_col="period")
-        joined = monthly.join(macro, how="left")
-        lines.append(f"- external series found: {list(macro.columns)}")
-        lines.append(f"- campaign months with full external coverage: "
-                     f"{int(joined[macro.columns].notna().all(axis=1).sum())} / {len(joined)}")
+        lines.append(f"- expected series: {EXPECTED_MACRO_SERIES}; found: {list(macro.columns)}")
+        campaign_periods = list(monthly.index)
+        problems = macro_problems(macro, campaign_periods, lags=(0, *MACRO_LAGS))
+        macro_ok = not problems
+        lines.append(f"- validation (all series present, no duplicate months, complete data for every "
+                     f"campaign month at lags 0 and {', '.join(map(str, MACRO_LAGS))}): "
+                     + ("PASS" if macro_ok else "FAIL"))
+        lines += [f"  - {pr}" for pr in problems]
+
         internal_col = {"euribor3m": "euribor3m_mean", "cons.conf.idx": "cons_conf_idx"}
-        macro_p = macro.copy()
+        macro_p = macro[~macro.index.duplicated()].copy()
         macro_p.index = pd.PeriodIndex(macro_p.index, freq="M")
-        periods = pd.PeriodIndex(monthly.index, freq="M")
+        periods = pd.PeriodIndex(campaign_periods, freq="M")
         offsets = [-12, -1, 0, 1, 12]
         lines += ["", "Correlation between the internal monthly value and the external series taken "
                   "`k` calendar months away (k = 0 is the reconstructed month; k = +/-12 tests whether "
-                  "the *year* is off by one):", "",
-                  "| internal | external | " + " | ".join(f"k={k:+d}" for k in offsets) + " |",
-                  "|---|---|" + "---:|" * len(offsets)]
+                  "the *year* is off by one). `n` = campaign months with external data at that offset; "
+                  "the last column repeats k = 0 vs k = +/-12 on the months that have data at *all* offsets.", ""]
         for internal, external in ALIGNMENT_PAIRS.items():
-            if external in macro_p:
-                a = monthly[internal_col[internal]].to_numpy()
-                cors = [pd.Series(a).corr(pd.Series(macro_p[external].reindex(periods + k).to_numpy()))
-                        for k in offsets]
-                lines.append(f"| {internal} | {external} | " + " | ".join(f"{c:.3f}" for c in cors) + " |")
-        lines += ["", "- the reconstruction is supported if k = 0 gives the highest correlation, "
-                  "and k = +/-12 is clearly lower."]
+            if external not in macro_p:
+                lines.append(f"- {external} not available, skipped")
+                continue
+            a = pd.Series(monthly[internal_col[internal]].to_numpy())
+            shifted = {k: pd.Series(macro_p[external].reindex(periods + k).to_numpy()) for k in offsets}
+            common = pd.concat(shifted, axis=1).notna().all(axis=1)
+            lines += [f"**{internal} vs {external}**", "",
+                      "| k | n | corr | corr on common months (n = %d) |" % int(common.sum()),
+                      "|---:|---:|---:|---:|"]
+            for k in offsets:
+                ok = shifted[k].notna()
+                lines.append(f"| {k:+d} | {int(ok.sum())} | {a[ok].corr(shifted[k][ok]):.3f} "
+                             f"| {a[common].corr(shifted[k][common]):.3f} |")
+            lines.append("")
+        lines.append("- the reconstruction is supported if k = 0 gives the highest correlation, "
+                     "and k = +/-12 is clearly lower, also on the common months.")
     else:
         lines.append("- data/external/macro_monthly.csv not found; run `uv run bankcall-macro` to enable this check.")
     lines.append("")
@@ -176,6 +191,9 @@ def main(argv: list[str] | None = None) -> int:
     print("\n".join(lines))
     print(f"\nWrote {REPORTS / 'data_check.md'}, {FIGURES / 'monthly_volume_rate.png'}, "
           f"{PROCESSED / 'bank_with_timeline.parquet'}")
+    if not macro_ok:
+        print("\nExternal macro validation FAILED (see section 6). Re-run `uv run bankcall-macro`.")
+        return 1
     return 0
 
 

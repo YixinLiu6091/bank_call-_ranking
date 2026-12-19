@@ -3,7 +3,7 @@
 Usage:
     uv run bankcall-macro
 
-Writes data/external/macro_monthly.csv with one row per month (2006-01 .. 2010-12)
+Writes data/external/macro_monthly.csv with one row per month (2006-01 .. 2011-12)
 so that each campaign month can later be given the *preceding* 12-24 months
 of macro history as a sequence input (Step 4).
 
@@ -32,7 +32,9 @@ import pandas as pd
 
 from bankcall.paths import EXTERNAL, MACRO_CSV
 
-START, END = "2006-01", "2010-12"
+# 2006-01 gives >= 24 months of history before the first campaign month (2008-05);
+# 2011-12 lets the timeline check compare every campaign month with the series 12 months later.
+START, END = "2006-01", "2011-12"
 EUROSTAT_BASE = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/"
 ECB_BASE = "https://data-api.ecb.europa.eu/service/data/"
 

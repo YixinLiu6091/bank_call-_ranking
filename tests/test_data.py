@@ -8,12 +8,16 @@ import pytest
 from bankcall.data import (
     ECON_AVAILABILITY,
     EXPECTED_COLUMNS,
+    EXPECTED_MACRO_SERIES,
+    FEATURE_SETS,
     FEATURE_GROUPS,
     LEAKAGE_COLUMNS,
     TARGET,
     add_lagged_macro,
     add_timeline,
     check_timeline,
+    macro_problems,
+    raw_problems,
 )
 from bankcall.download import _find_in_zip
 from bankcall.macro import decode_jsonstat
@@ -108,3 +112,63 @@ def test_negative_lag_is_rejected():
     macro = pd.DataFrame({"rate": [1.0]}, index=pd.Index(["2009-01"], name="period"))
     with pytest.raises(ValueError):
         add_lagged_macro(pd.DataFrame({"period": ["2009-01"]}), macro, lag=-1)
+
+
+# ---- raw validation --------------------------------------------------------
+
+def _raw_frame(n=3, y=("yes", "no", "no")):
+    df = pd.DataFrame({c: ["x"] * n for c in EXPECTED_COLUMNS})
+    df["y"] = list(y)
+    return df
+
+
+def test_invalid_target_label_is_rejected():
+    problems = raw_problems(_raw_frame(y=("yes", "no", "Yes ")))
+    assert any("target" in p for p in problems)
+
+
+def test_renamed_column_is_rejected():
+    df = _raw_frame().rename(columns={"age": "Age"})
+    assert any("columns" in p for p in raw_problems(df))
+
+
+# ---- external macro validation ------------------------------------------
+
+def _macro(periods):
+    return pd.DataFrame({c: 1.0 for c in EXPECTED_MACRO_SERIES}, index=pd.Index(periods, name="period"))
+
+
+def test_missing_macro_series_is_reported():
+    macro = _macro(["2009-01", "2009-02"]).drop(columns=["euribor3m_ecb"])
+    assert any("missing expected series" in p for p in macro_problems(macro))
+
+
+def test_duplicate_macro_month_is_reported():
+    assert any("duplicate" in p for p in macro_problems(_macro(["2009-01", "2009-01"])))
+
+
+def test_macro_coverage_checked_at_each_lag():
+    macro = _macro(["2009-02", "2009-03"])
+    assert macro_problems(macro, ["2009-03"], lags=(0, 1)) == []
+    assert any("lag 2" in p for p in macro_problems(macro, ["2009-03"], lags=(2,)))
+
+
+def test_lagged_macro_missing_values_raise_by_default():
+    macro = pd.DataFrame({"rate": [1.0]}, index=pd.Index(["2009-01"], name="period"))
+    df = pd.DataFrame({"period": ["2009-05"]})
+    with pytest.raises(ValueError):
+        add_lagged_macro(df, macro, lag=1)
+    assert add_lagged_macro(df, macro, lag=1, allow_missing=True)["macro_rate_lag1"].isna().all()
+
+
+# ---- experiment feature sets --------------------------------------------
+
+def test_feature_sets_exclude_target_and_leakage():
+    for cols in FEATURE_SETS.values():
+        assert TARGET not in cols
+        assert not set(cols) & set(LEAKAGE_COLUMNS)
+
+
+def test_primary_feature_set_has_no_economic_columns():
+    assert not set(FEATURE_SETS["A_base"]) & set(FEATURE_GROUPS["economic"])
+    assert set(FEATURE_GROUPS["economic"]) <= set(FEATURE_SETS["C_uci_macro"])

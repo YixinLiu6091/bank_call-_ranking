@@ -55,8 +55,12 @@ with the official series (ECB 3-month Euribor; Eurostat consumer confidence for 
 
 | internal | external | k = −12 | k = −1 | **k = 0** | k = +1 | k = +12 |
 |---|---|---:|---:|---:|---:|---:|
-| euribor3m | ECB Euribor 3M | 0.415 | 0.991 | **0.999** | 0.986 | 0.235 |
-| cons.conf.idx | Eurostat consumer confidence | −0.374 | 0.800 | **0.895** | 0.679 | −0.563 |
+| euribor3m | ECB Euribor 3M | 0.415 | 0.991 | **0.999** | 0.986 | −0.308 |
+| cons.conf.idx | Eurostat consumer confidence | −0.374 | 0.800 | **0.895** | 0.679 | −0.150 |
+
+(All 26 campaign months have data at every offset, since the external series run to 2011-12. With an older
+download ending 2010-12, k = +12 has only 17 months, and restricting all offsets to those 17 common
+months gives the same conclusion: Euribor 0.999 at k = 0 vs −0.261 / 0.235 at k = ∓12.)
 
 The correlation peaks at k = 0 for both series and collapses when the year is shifted by one
 (k = ±12), so the reconstructed calendar is aligned with real time. (The UCI confidence index has a
@@ -140,19 +144,33 @@ the release lags are inferred from publication frequency, not from verified rele
 | emp.var.rate | quarterly | no | released after the quarter ends |
 | nr.employed | quarterly | no | released after the quarter ends |
 
-Consequences for the experiments:
-- **Primary setting** uses the UCI columns as provided (comparable with prior work), and the report
-  states that some of them may contain information not yet published at call time.
-- **Availability-respecting setting**: replace them with external series lagged by one month
-  (`bankcall.data.add_lagged_macro(df, macro, lag=1)`), i.e. only statistics for months that have
-  already ended. Comparing the two quantifies how much the result depends on the assumption.
-- **No-macro setting**: drop all economic features (customer + campaign features only).
+Note that a month having *ended* does not mean its statistic has been *published*: a call on
+1 March may happen before February's unemployment rate is released. Exact release calendars for
+2008–2010 are not verified here, so the lag is treated as an assumption and varied.
+
+### Experiments (feature sets, defined in `bankcall.data.FEATURE_SETS`)
+
+| | features | role |
+|---|---|---|
+| **A** | customer + financial + campaign + previous-campaign (no economic data) | **primary model** — uses only information that is clearly known before the call |
+| **B** | A + external macro series lagged by L = 1, 2, 3 months (`add_lagged_macro`) | economic-context experiment; the L = 1/2/3 sensitivity analysis replaces an unverified release calendar |
+| **C** | A + the original five UCI economic columns | retrospective benchmark, comparable with prior work; may contain information not yet published at call time |
+
+- A vs B answers RQ3: does economic context that was plausibly available help ranking?
+- B vs C differ in **two** ways — timing (lagged vs same period) *and* the indicators themselves
+  (Eurostat/ECB unemployment, inflation, confidence, Euribor vs the UCI employment/CPI/confidence/
+  Euribor columns) — so their difference cannot be attributed to publication timing alone.
+- Every campaign month has complete external data at lags 0–3 (`uv run bankcall-check`, section 6).
+- `campaign` (number of contacts in this campaign, including the current one) is treated as known
+  at call time: the bank knows how many times it has already called the customer.
 
 ## Limitations
 
 - **No client ID.** Repeated contacts of the same person cannot be linked, so there are no
-  per-customer behavioural sequences, and the 12 identical rows cannot be confirmed to be the
-  same person contacted twice (they may be different people with identical attributes).
+  per-customer behavioural sequences, and the 12 identical rows (identical on all 21 original
+  columns) cannot be confirmed to be the same person contacted twice — they may be different people
+  with identical attributes. Planned handling (Step 3): keep them in the main analysis and report a
+  de-duplicated sensitivity check.
 - **No exact date.** Only month and day of week are available; the year is reconstructed.
 - **Selection: only contacted customers are in the data.** The bank chose whom to call, and that
   choice clearly changed over time (volume collapses after May 2009 while the success rate jumps).
@@ -174,7 +192,7 @@ Consequences for the experiments:
 - Raw data: `uv run bankcall-download` (UCI), SHA-256 above. If the download fails, download the zip by
   hand and run `uv run bankcall-download --from-file <zip>`.
 - External data: `uv run bankcall-macro` (Eurostat `une_rt_m`, `prc_hicp_manr`, `ei_bsco_m`; ECB
-  `FM.M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA`), downloaded 2026-12-19. These APIs can revise past values,
+  `FM.M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA`), range 2006-01 to 2011-12, downloaded 2026-12-19. These APIs can revise past values,
   so a later download may differ slightly.
 - Every number in this card is regenerated by `uv run bankcall-check` (`reports/data_check.md`).
 - Tests: `uv run pytest`.

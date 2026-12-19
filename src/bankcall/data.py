@@ -35,6 +35,19 @@ FEATURE_GROUPS: dict[str, list[str]] = {
 }
 TARGET = "y"
 
+# Experiment feature sets (see docs/data_card.md, "Experiments").
+#   A  primary: only information about the customer and the campaign known before the call
+#   B  A + external macro series lagged by L months (L = 1, 2, 3 sensitivity), via add_lagged_macro
+#   C  A + the original UCI economic columns (retrospective benchmark, comparable to prior work)
+BASE_FEATURES = (FEATURE_GROUPS["customer"] + FEATURE_GROUPS["financial"]
+                 + FEATURE_GROUPS["campaign"] + FEATURE_GROUPS["previous_campaign"])
+MACRO_LAGS = (1, 2, 3)
+FEATURE_SETS: dict[str, list[str]] = {
+    "A_base": BASE_FEATURES,
+    "C_uci_macro": BASE_FEATURES + FEATURE_GROUPS["economic"],
+    # "B_lagged_macro_L" columns are created at runtime by add_lagged_macro(lag=L)
+}
+
 # `duration` is only known after the call ends and almost determines y
 # (duration == 0 implies y == "no"). It must never be used as a predictor.
 LEAKAGE_COLUMNS = ["duration"]
@@ -70,9 +83,8 @@ def load_raw(path: Path = RAW_CSV) -> pd.DataFrame:
     return df
 
 
-def validate_raw(path: Path = RAW_CSV) -> pd.DataFrame:
-    """Check row count, schema, target values and missing data. Raises ValueError on failure."""
-    df = pd.read_csv(path, sep=";")
+def raw_problems(df: pd.DataFrame) -> list[str]:
+    """Return problems with a raw UCI frame (row count, schema, target labels, NaNs)."""
     problems = []
     if len(df) != EXPECTED_ROWS:
         problems.append(f"expected {EXPECTED_ROWS} rows, got {len(df)}")
@@ -82,6 +94,13 @@ def validate_raw(path: Path = RAW_CSV) -> pd.DataFrame:
         problems.append(f"unexpected target values: {df['y'].unique()}")
     if df.isna().any().any():
         problems.append("file contains NaN values (UCI encodes missing as 'unknown')")
+    return problems
+
+
+def validate_raw(path: Path = RAW_CSV) -> pd.DataFrame:
+    """Read the raw CSV and raise ValueError if it fails `raw_problems`."""
+    df = pd.read_csv(path, sep=";")
+    problems = raw_problems(df)
     if problems:
         raise ValueError("Raw data validation failed:\n- " + "\n- ".join(problems))
     return df
@@ -129,7 +148,33 @@ def load_macro(path: Path = MACRO_CSV) -> pd.DataFrame:
     return pd.read_csv(path, index_col="period")
 
 
-def add_lagged_macro(df: pd.DataFrame, macro: pd.DataFrame, lag: int = 1, prefix: str = "macro_") -> pd.DataFrame:
+EXPECTED_MACRO_SERIES = ["unemployment", "hicp_yoy", "consumer_confidence", "euribor3m_ecb"]
+
+
+def macro_problems(macro: pd.DataFrame, periods: list[str] | None = None, lags: tuple[int, ...] = (0,)) -> list[str]:
+    """Check an external macro table: all expected series present, no duplicate months,
+    and (if `periods` is given) no missing values at period - lag for every lag."""
+    problems = []
+    missing_cols = [c for c in EXPECTED_MACRO_SERIES if c not in macro.columns]
+    if missing_cols:
+        problems.append(f"missing expected series: {missing_cols}")
+    if macro.index.duplicated().any():
+        problems.append(f"duplicate months: {sorted(set(macro.index[macro.index.duplicated()]))}")
+    if periods is not None and not macro.index.duplicated().any():
+        m = macro.copy()
+        m.index = pd.PeriodIndex(m.index, freq="M")
+        cols = [c for c in EXPECTED_MACRO_SERIES if c in m.columns]
+        for lag in lags:
+            src = pd.PeriodIndex(sorted(set(periods)), freq="M") - lag
+            vals = m.reindex(src)[cols]
+            bad = vals.isna().any(axis=1)
+            if bad.any():
+                problems.append(f"lag {lag}: no complete data for {list(src[bad.to_numpy()].astype(str))}")
+    return problems
+
+
+def add_lagged_macro(df: pd.DataFrame, macro: pd.DataFrame, lag: int = 1, prefix: str = "macro_",
+                     allow_missing: bool = False) -> pd.DataFrame:
     """Attach external monthly series as of month (call month - lag).
 
     With lag >= 1 only statistics for months that have already ended are used, which is
@@ -142,14 +187,25 @@ def add_lagged_macro(df: pd.DataFrame, macro: pd.DataFrame, lag: int = 1, prefix
     m.index = pd.PeriodIndex(m.index, freq="M")
     vals = m.reindex(src)
     cols = [f"{prefix}{c}_lag{lag}" for c in m.columns]
+    if not allow_missing and vals.isna().any().any():
+        bad = sorted(set(df["period"][vals.isna().any(axis=1).to_numpy()]))
+        raise ValueError(f"external macro data missing for lag {lag} at call months {bad}")
     out = df.copy()
     out[cols] = vals.to_numpy()
     return out
 
 
 def load_with_timeline(path: Path = RAW_CSV) -> pd.DataFrame:
-    """Convenience: load raw data, add the timeline, verify it, add a binary target."""
-    df = add_timeline(load_raw(path))
+    """Load raw data, validate it, add and verify the timeline, add a binary target.
+
+    This is the single entry point for all later steps, so a replaced or edited raw file
+    (wrong rows, renamed columns, misspelled target labels) stops the pipeline here.
+    """
+    raw = load_raw(path)
+    problems = raw_problems(raw.drop(columns=["row_id"]))
+    if problems:
+        raise ValueError("Raw data validation failed:\n- " + "\n- ".join(problems))
+    df = add_timeline(raw)
     problems = check_timeline(df)
     if problems:
         raise ValueError("Timeline reconstruction failed:\n- " + "\n- ".join(problems))
