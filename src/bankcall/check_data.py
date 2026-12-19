@@ -112,7 +112,8 @@ def main(argv: list[str] | None = None) -> int:
     lines += ["## 3. Timeline reconstruction", "",
               f"- {monthly.shape[0]} calendar months, {df['period'].iloc[0]} -> {df['period'].iloc[-1]}",
               "- every month is one contiguous block of rows and has a single cons.price.idx value: OK",
-              "- months that never appear: " + ", ".join(
+              "- months with no rows in the public file (this does not show the bank made no calls "
+              "then, only that the released data contains none): " + ", ".join(
                   str(p) for p in pd.period_range("2008-05", "2010-11", freq="M").astype(str)
                   if p not in monthly.index),
               "", "## 4. Per-month volume and subscription rate", "",
@@ -145,13 +146,23 @@ def main(argv: list[str] | None = None) -> int:
         lines.append(f"- campaign months with full external coverage: "
                      f"{int(joined[macro.columns].notna().all(axis=1).sum())} / {len(joined)}")
         internal_col = {"euribor3m": "euribor3m_mean", "cons.conf.idx": "cons_conf_idx"}
+        macro_p = macro.copy()
+        macro_p.index = pd.PeriodIndex(macro_p.index, freq="M")
+        periods = pd.PeriodIndex(monthly.index, freq="M")
+        offsets = [-12, -1, 0, 1, 12]
+        lines += ["", "Correlation between the internal monthly value and the external series taken "
+                  "`k` calendar months away (k = 0 is the reconstructed month; k = +/-12 tests whether "
+                  "the *year* is off by one):", "",
+                  "| internal | external | " + " | ".join(f"k={k:+d}" for k in offsets) + " |",
+                  "|---|---|" + "---:|" * len(offsets)]
         for internal, external in ALIGNMENT_PAIRS.items():
-            if external in joined:
-                a, b = joined[internal_col[internal]], joined[external]
-                lines.append(f"- corr({internal}, {external}) same month: {a.corr(b):.3f}; "
-                             f"shifted by 1 month: {a.corr(b.shift(1)):.3f}")
-        lines.append("- a same-month correlation near 1 (and higher than the shifted one) means the "
-                     "reconstructed year/month is aligned with real calendar time.")
+            if external in macro_p:
+                a = monthly[internal_col[internal]].to_numpy()
+                cors = [pd.Series(a).corr(pd.Series(macro_p[external].reindex(periods + k).to_numpy()))
+                        for k in offsets]
+                lines.append(f"| {internal} | {external} | " + " | ".join(f"{c:.3f}" for c in cors) + " |")
+        lines += ["", "- the reconstruction is supported if k = 0 gives the highest correlation, "
+                  "and k = +/-12 is clearly lower."]
     else:
         lines.append("- data/external/macro_monthly.csv not found; run `uv run bankcall-macro` to enable this check.")
     lines.append("")

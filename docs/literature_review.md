@@ -98,7 +98,35 @@ tree baseline** (e.g. scikit-learn `HistGradientBoostingClassifier`), not only l
 regression. If FT-Transformer does not beat it, that is a legitimate, reportable finding
 — and an ensemble (FT-Transformer + GBDT) is a principled extension.
 
-## 5. Positioning statement (draft for the report)
+## 5. Research gap and research questions
+
+The three strands above leave a specific question open *for this project's setting*. This is
+framed as what this project tests, not as a claim that no one has studied related problems.
+
+- Bank-telemarketing work (Moro et al., 2014) predates modern tabular deep learning and used a
+  richer private dataset and whole-curve metrics (AUC, ALIFT).
+- Tabular deep learning papers (Huang et al., 2020; Gorishniy et al., 2021) and the benchmarks that
+  question them (Grinsztajn et al., 2022; Shwartz-Ziv & Armon, 2022) mostly use random or fixed
+  splits and accuracy/AUC-type metrics, without a "known before the call" constraint and without a
+  strong shift between training and deployment periods.
+- Direct-marketing work (Ling & Li, 1998) frames the task as ranking under a contact budget, but
+  with the models of its time.
+
+**Gap addressed here:** on the public UCI data, with only information available before the call,
+trained on earlier months and evaluated on later months whose base rate is very different, does a
+modern tabular deep learning model (FT-Transformer) rank customers better *within a fixed calling
+budget* than logistic regression, an MLP and gradient-boosted trees?
+
+Research questions:
+- **RQ1 (model):** Does FT-Transformer improve Precision@10% / Lift@10% over logistic regression,
+  gradient-boosted trees and an MLP on later months?
+- **RQ2 (robustness):** Is the ranking of models stable across time periods (rolling-origin
+  evaluation), given the large change in base rate?
+- **RQ3 (information):** How much of the ranking performance comes from the economic context rather
+  than from customer and campaign attributes, and how does it change when economic data is
+  restricted to what was already published at call time?
+
+## 6. Positioning statement (draft for the report)
 
 > Prior work on this problem (Moro et al., 2014) showed that a neural network can rank
 > telemarketing contacts well, but used a richer private dataset, whole-curve metrics, and

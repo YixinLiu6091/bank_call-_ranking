@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from bankcall.paths import RAW_CSV
+from bankcall.paths import MACRO_CSV, RAW_CSV
 
 EXPECTED_ROWS = 41_188
 EXPECTED_COLUMNS = [
@@ -38,6 +38,23 @@ TARGET = "y"
 # `duration` is only known after the call ends and almost determines y
 # (duration == 0 implies y == "no"). It must never be used as a predictor.
 LEAKAGE_COLUMNS = ["duration"]
+
+# Information-availability assumption for the UCI economic columns (see docs/data_card.md).
+# The UCI file stores the value *for the month of the call*; whether the bank could have
+# known that value at call time depends on how often and how quickly it is published.
+# Publication lags below are assumptions based on the release frequency, not verified dates.
+ECON_AVAILABILITY: dict[str, dict[str, str]] = {
+    "euribor3m": {"frequency": "daily", "known_at_call": "yes",
+                  "note": "market rate published every business day"},
+    "cons.conf.idx": {"frequency": "monthly", "known_at_call": "uncertain",
+                      "note": "survey for month t is released around the end of month t"},
+    "cons.price.idx": {"frequency": "monthly", "known_at_call": "no",
+                       "note": "CPI for month t is released after month t ends"},
+    "emp.var.rate": {"frequency": "quarterly", "known_at_call": "no",
+                     "note": "quarterly labour statistic, released after the quarter ends"},
+    "nr.employed": {"frequency": "quarterly", "known_at_call": "no",
+                    "note": "quarterly labour statistic, released after the quarter ends"},
+}
 
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 MONTH_NUM = {m: i + 1 for i, m in enumerate(MONTHS)}
@@ -103,6 +120,31 @@ def check_timeline(df: pd.DataFrame) -> list[str]:
     if (first, last) != ("2008-05", "2010-11"):
         problems.append(f"timeline runs {first} -> {last}, expected 2008-05 -> 2010-11")
     return problems
+
+
+def load_macro(path: Path = MACRO_CSV) -> pd.DataFrame:
+    """Monthly external macro series indexed by period string (YYYY-MM)."""
+    if not Path(path).exists():
+        raise FileNotFoundError(f"{path} not found. Run `uv run bankcall-macro` first.")
+    return pd.read_csv(path, index_col="period")
+
+
+def add_lagged_macro(df: pd.DataFrame, macro: pd.DataFrame, lag: int = 1, prefix: str = "macro_") -> pd.DataFrame:
+    """Attach external monthly series as of month (call month - lag).
+
+    With lag >= 1 only statistics for months that have already ended are used, which is
+    the "information available before the call" version of the economic context.
+    """
+    if lag < 0:
+        raise ValueError("lag must be >= 0 (negative lags would use future information)")
+    src = pd.PeriodIndex(df["period"], freq="M") - lag
+    m = macro.copy()
+    m.index = pd.PeriodIndex(m.index, freq="M")
+    vals = m.reindex(src)
+    cols = [f"{prefix}{c}_lag{lag}" for c in m.columns]
+    out = df.copy()
+    out[cols] = vals.to_numpy()
+    return out
 
 
 def load_with_timeline(path: Path = RAW_CSV) -> pd.DataFrame:

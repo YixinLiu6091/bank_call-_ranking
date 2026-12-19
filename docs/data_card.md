@@ -15,6 +15,7 @@ All numbers below are produced by `uv run bankcall-check` (full output in
 | Period | May 2008 – November 2010, rows ordered by date |
 | Target | `y` = client subscribed a term deposit (yes 11.27%, no 88.73%) |
 | Download | `uv run bankcall-download` (validates row count and schema, prints sha256) |
+| SHA-256 of `bank-additional-full.csv` | `74adfc578bf77a7ff4bb1ba4a9f8709d9e3c6907342959c2c8416847e0afb4d8` (downloaded from UCI, 2026-12-19) |
 
 ## Variables
 
@@ -24,7 +25,7 @@ All numbers below are produced by `uv run bankcall-check` (full output in
 | Financial | default, housing, loan | yes |
 | Campaign | contact, campaign, month, day_of_week | yes (campaign = contacts *in this campaign including this one*) |
 | Previous campaign | pdays, previous, poutcome | yes |
-| Economic context | emp.var.rate (quarterly), cons.price.idx (monthly), cons.conf.idx (monthly), euribor3m (daily), nr.employed (quarterly) | yes |
+| Economic context | emp.var.rate (quarterly), cons.price.idx (monthly), cons.conf.idx (monthly), euribor3m (daily), nr.employed (quarterly) | **partly — see "Information availability" below** |
 | **Leakage** | **duration** | **no — dropped** |
 | Target | y | — |
 
@@ -47,12 +48,24 @@ is one contiguous block, the year increments exactly where the month number goes
 2. the *monthly* indicator `cons.price.idx` takes **a single value inside every reconstructed
    month**, and a different value in every month.
 
-As a further plausibility check, the average `euribor3m` per reconstructed month follows the
-real 3-month Euribor path (≈4.9% in mid-2008, falling to ≈1.6% by March 2009 and ≈0.7% in
-late 2009). `uv run bankcall-check` makes this check quantitative once the ECB series has been
-downloaded (`uv run bankcall-macro`).
+These two checks confirm the month *boundaries* but not, on their own, the *year*. The year is
+verified externally: the monthly mean of the dataset's `euribor3m` and `cons.conf.idx` is compared
+with the official series (ECB 3-month Euribor; Eurostat consumer confidence for Portugal) taken
+*k* calendar months away from the reconstructed month:
 
-Months absent from the data: 2008-09, 2009-01, 2009-02, 2010-01, 2010-02.
+| internal | external | k = −12 | k = −1 | **k = 0** | k = +1 | k = +12 |
+|---|---|---:|---:|---:|---:|---:|
+| euribor3m | ECB Euribor 3M | 0.415 | 0.991 | **0.999** | 0.986 | 0.235 |
+| cons.conf.idx | Eurostat consumer confidence | −0.374 | 0.800 | **0.895** | 0.679 | −0.563 |
+
+The correlation peaks at k = 0 for both series and collapses when the year is shifted by one
+(k = ±12), so the reconstructed calendar is aligned with real time. (The UCI confidence index has a
+different level than the Eurostat series — e.g. −36.4 vs −23.3 in May 2008 — so it probably comes
+from a different source or definition; the correlation, not the level, is what matters here.)
+
+Months with **no rows in the public file**: 2008-09, 2009-01, 2009-02, 2010-01, 2010-02. This only
+says the released dataset contains no contacts for those months; it is not evidence that the bank
+ran no campaign then.
 
 Implementation: `bankcall.data.add_timeline()` / `check_timeline()`; tested in `tests/test_data.py`.
 
@@ -111,6 +124,60 @@ Not supported:
   The sequence model therefore has 26 distinct sequence inputs; it can describe the regime but
   cannot learn rich temporal dynamics. This should be stated honestly in the report and is a
   point worth confirming with the instructor before investing much time.
+
+## Information availability assumption
+
+The UCI economic columns hold the value *for the month (or quarter) of the call*. Whether the bank
+could have known that value when it placed the call depends on how often and how fast each series
+is published. We use the following working assumption (encoded in `bankcall.data.ECON_AVAILABILITY`;
+the release lags are inferred from publication frequency, not from verified release dates):
+
+| column | frequency | known at call time? | reason |
+|---|---|---|---|
+| euribor3m | daily | yes | market rate published every business day |
+| cons.conf.idx | monthly | uncertain | survey for month *t* is released around the end of month *t* |
+| cons.price.idx | monthly | no | CPI for month *t* is released after month *t* ends |
+| emp.var.rate | quarterly | no | released after the quarter ends |
+| nr.employed | quarterly | no | released after the quarter ends |
+
+Consequences for the experiments:
+- **Primary setting** uses the UCI columns as provided (comparable with prior work), and the report
+  states that some of them may contain information not yet published at call time.
+- **Availability-respecting setting**: replace them with external series lagged by one month
+  (`bankcall.data.add_lagged_macro(df, macro, lag=1)`), i.e. only statistics for months that have
+  already ended. Comparing the two quantifies how much the result depends on the assumption.
+- **No-macro setting**: drop all economic features (customer + campaign features only).
+
+## Limitations
+
+- **No client ID.** Repeated contacts of the same person cannot be linked, so there are no
+  per-customer behavioural sequences, and the 12 identical rows cannot be confirmed to be the
+  same person contacted twice (they may be different people with identical attributes).
+- **No exact date.** Only month and day of week are available; the year is reconstructed.
+- **Selection: only contacted customers are in the data.** The bank chose whom to call, and that
+  choice clearly changed over time (volume collapses after May 2009 while the success rate jumps).
+  The model therefore estimates *P(subscribe | the customer was called)* for customers like those the
+  bank chose to call. It does not measure the purchase propensity of the bank's whole customer base,
+  and it cannot estimate how many sales the calls *caused* (that would need uplift modelling with a
+  control group, which this data does not have).
+- **Not causal.** The rise in the subscription rate over time may come from the economic regime,
+  from a change in the bank's targeting, or both. The report must not interpret it as the causal
+  effect of macro conditions.
+- **Few distinct time points.** 26 months, with every row in a month sharing the same economic
+  values, limits what any macro or sequence model can learn.
+- **Single bank, single country, 2008–2010**, including the financial crisis; external validity is limited.
+
+## Reproducibility
+
+- Python and all package versions are pinned in `uv.lock`; `uv sync` recreates the environment.
+  The development machine used Python 3.13.9 on macOS.
+- Raw data: `uv run bankcall-download` (UCI), SHA-256 above. If the download fails, download the zip by
+  hand and run `uv run bankcall-download --from-file <zip>`.
+- External data: `uv run bankcall-macro` (Eurostat `une_rt_m`, `prc_hicp_manr`, `ei_bsco_m`; ECB
+  `FM.M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA`), downloaded 2026-12-19. These APIs can revise past values,
+  so a later download may differ slightly.
+- Every number in this card is regenerated by `uv run bankcall-check` (`reports/data_check.md`).
+- Tests: `uv run pytest`.
 
 ## Files produced
 
