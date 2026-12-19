@@ -18,6 +18,7 @@ dependencies = [
 bankcall-download = "bankcall.download:main"
 bankcall-macro = "bankcall.macro:main"
 bankcall-check = "bankcall.check_data:main"
+bankcall-eda = "bankcall.eda:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

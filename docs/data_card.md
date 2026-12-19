@@ -116,7 +116,7 @@ Supported:
 - Each row has a reliable (year, month), so **monthly external series can be joined**, and
   each campaign month can receive the sequence of the **preceding 12–24 months** of macro
   history (unemployment, inflation, consumer confidence, Euribor) as an LSTM/GRU input.
-  `uv run bankcall-macro` downloads these series (Eurostat and ECB APIs) for 2006-01 → 2010-12.
+  `uv run bankcall-macro` downloads these series (Eurostat and ECB APIs) for 2006-01 → 2011-12.
 - To avoid look-ahead, the sequence for month *t* must end at month *t−1* (monthly statistics
   are published after the month ends).
 

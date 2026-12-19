@@ -177,8 +177,10 @@ def add_lagged_macro(df: pd.DataFrame, macro: pd.DataFrame, lag: int = 1, prefix
                      allow_missing: bool = False) -> pd.DataFrame:
     """Attach external monthly series as of month (call month - lag).
 
-    With lag >= 1 only statistics for months that have already ended are used, which is
-    the "information available before the call" version of the economic context.
+    With lag >= 1 only statistics for months that have already *ended* are used. A month
+    having ended does not guarantee its statistic was already *published* at call time:
+    actual 2008-2010 release dates are not verified, so availability is an assumption.
+    Experiment B therefore varies the lag (MACRO_LAGS = 1, 2, 3) as a sensitivity analysis.
     """
     if lag < 0:
         raise ValueError("lag must be >= 0 (negative lags would use future information)")
