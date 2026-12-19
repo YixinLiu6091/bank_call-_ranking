@@ -1,0 +1,22 @@
+# Python / uv
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Data (downloaded by scripts, never committed)
+data/raw/*
+data/processed/*
+data/external/*
+!data/**/.gitkeep
+
+# Model artifacts
+models/
+*.pt
+*.ckpt
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
