@@ -25,8 +25,7 @@ import pandas as pd
 from sklearn.feature_selection import mutual_info_classif
 from sklearn.metrics import roc_auc_score
 
-from bankcall.check_data import SPLIT, assign_split
-from bankcall.data import EXPECTED_COLUMNS, FEATURE_GROUPS, load_with_timeline
+from bankcall.data import EXPECTED_COLUMNS, FEATURE_GROUPS, SPLIT, assign_split, load_with_timeline
 from bankcall.paths import FIGURES, REPORTS
 
 OUT = FIGURES / "eda"

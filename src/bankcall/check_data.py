@@ -22,29 +22,15 @@ from __future__ import annotations
 
 import pandas as pd
 
-from bankcall.data import (EXPECTED_COLUMNS, EXPECTED_MACRO_SERIES, LEAKAGE_COLUMNS, MACRO_LAGS,
-                           load_with_timeline, macro_problems)
+from bankcall.data import (EXPECTED_COLUMNS, EXPECTED_MACRO_SERIES, LEAKAGE_COLUMNS, MACRO_LAGS, SPLIT,
+                           assign_split, load_with_timeline, macro_problems)
 from bankcall.paths import FIGURES, MACRO_CSV, PROCESSED, REPORTS
-
-# Proposed chronological split (finalized in Step 5). Boundaries are inclusive periods.
-SPLIT = {
-    "train": ("2008-05", "2009-05"),
-    "val": ("2009-06", "2009-12"),
-    "test": ("2010-03", "2010-11"),
-}
 
 # internal column -> external column it should track (same concept, same month)
 ALIGNMENT_PAIRS = {
     "euribor3m": "euribor3m_ecb",
     "cons.conf.idx": "consumer_confidence",
 }
-
-
-def assign_split(period: pd.Series) -> pd.Series:
-    out = pd.Series("unassigned", index=period.index)
-    for name, (lo, hi) in SPLIT.items():
-        out[(period >= lo) & (period <= hi)] = name
-    return out
 
 
 def plot_monthly(monthly: pd.DataFrame, path) -> None:

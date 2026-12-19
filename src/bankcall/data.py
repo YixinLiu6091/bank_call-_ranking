@@ -69,6 +69,22 @@ ECON_AVAILABILITY: dict[str, dict[str, str]] = {
                     "note": "quarterly labour statistic, released after the quarter ends"},
 }
 
+# Primary chronological split (inclusive periods). Rolling-origin evaluation is added in Step 5.
+SPLIT: dict[str, tuple[str, str]] = {
+    "train": ("2008-05", "2009-05"),
+    "val": ("2009-06", "2009-12"),
+    "test": ("2010-03", "2010-11"),
+}
+
+
+def assign_split(period: pd.Series) -> pd.Series:
+    """Map each period string (YYYY-MM) to 'train' / 'val' / 'test' / 'unassigned'."""
+    out = pd.Series("unassigned", index=period.index)
+    for name, (lo, hi) in SPLIT.items():
+        out[(period >= lo) & (period <= hi)] = name
+    return out
+
+
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 MONTH_NUM = {m: i + 1 for i, m in enumerate(MONTHS)}
 START_YEAR = 2008
