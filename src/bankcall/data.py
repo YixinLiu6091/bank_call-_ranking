@@ -85,6 +85,28 @@ def assign_split(period: pd.Series) -> pd.Series:
     return out
 
 
+# Rolling-origin evaluation blocks (Step 5, robustness check). For each block the model is
+# trained on ALL months before the block start (expanding window) and evaluated on the block.
+# Blocks are ~3 calendar months so that each has enough calls for a stable Precision@10%.
+ROLLING_BLOCKS: list[tuple[str, str]] = [
+    ("2009-06", "2009-08"),
+    ("2009-09", "2009-12"),
+    ("2010-03", "2010-05"),
+    ("2010-06", "2010-08"),
+    ("2010-09", "2010-11"),
+]
+
+
+def rolling_folds(period: pd.Series) -> list[tuple[str, pd.Series, pd.Series]]:
+    """Return [(block_name, train_mask, eval_mask)] for the expanding-window evaluation."""
+    folds = []
+    for lo, hi in ROLLING_BLOCKS:
+        train = period < lo
+        evaluation = (period >= lo) & (period <= hi)
+        folds.append((f"{lo}..{hi}", train, evaluation))
+    return folds
+
+
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 MONTH_NUM = {m: i + 1 for i, m in enumerate(MONTHS)}
 START_YEAR = 2008

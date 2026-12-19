@@ -20,6 +20,7 @@ bankcall-macro = "bankcall.macro:main"
 bankcall-check = "bankcall.check_data:main"
 bankcall-eda = "bankcall.eda:main"
 bankcall-preprocess = "bankcall.preprocess:main"
+bankcall-baselines = "bankcall.baselines:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

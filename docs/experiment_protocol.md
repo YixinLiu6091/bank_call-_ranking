@@ -1,0 +1,65 @@
+# Experiment protocol (frozen before any test-set evaluation)
+
+Written on 2026-12-19, before any model was scored on the test split. Any later deviation will
+be listed in the "Changes" section at the bottom with its reason.
+
+## Data splits (Step 5)
+
+**Primary chronological split** (`bankcall.data.SPLIT`)
+
+| split | periods | rows | base rate |
+|---|---|---:|---:|
+| train | 2008-05 – 2009-05 | 36,224 | 6.7% |
+| val | 2009-06 – 2009-12 | 2,906 | 39.1% |
+| test | 2010-03 – 2010-11 | 2,058 | 52.1% |
+
+- Preprocessing statistics are fitted on train only. Model and hyper-parameter selection use val
+  only. The test split is scored once per selected configuration.
+
+**Rolling-origin robustness check** (`bankcall.data.ROLLING_BLOCKS`): five evaluation blocks
+(2009-06–08, 2009-09–12, 2010-03–05, 2010-06–08, 2010-09–11). For each block, preprocessing and
+model are refitted on *all* months before the block (expanding window) and evaluated on the
+block. Hyper-parameters are **fixed** to the configuration selected on the primary validation
+split; nothing is tuned on the blocks.
+
+## Feature sets (Step 4, `bankcall.preprocess.feature_columns`)
+
+A_base (primary), A_no_month, B_lag1/2/3, C_uci_macro, D_macro_only. Logistic regression uses
+the `_agebins` variant of each set that contains `age`.
+
+## Models
+
+| model | implementation | input | search space |
+|---|---|---|---|
+| random ranking | analytic expectation | – | – |
+| logistic regression | scikit-learn, L2, lbfgs | one-hot | C ∈ {0.01, 0.1, 1, 10} |
+| gradient-boosted trees | scikit-learn `HistGradientBoostingClassifier`, native categorical | x_num + x_cat | learning_rate ∈ {0.05, 0.1}, max_leaf_nodes ∈ {15, 31}, max_iter 300, early stopping on an internal 10% of train |
+| MLP (Step 7) | PyTorch, categorical embeddings | x_num + x_cat | embedding dim ∈ {8, 16}; hidden ∈ {(128, 128), (256, 128)}; dropout ∈ {0.1, 0.3}; AdamW lr 1e-3, weight decay ∈ {1e-5, 1e-4}; ≤ 50 epochs, early stopping (patience 5) on the selection metric |
+| FT-Transformer (Step 7) | PyTorch (Gorishniy et al., 2021) | x_num + x_cat | d_token ∈ {32, 64}; blocks ∈ {2, 3}; 4 heads; attention dropout ∈ {0.1, 0.2}; AdamW lr ∈ {1e-4, 3e-4}, weight decay 1e-5; ≤ 50 epochs, early stopping (patience 5) |
+
+Neural models are trained with 3 seeds; the mean (and spread) is reported.
+
+**Loss / class weighting** is a factor in every model, not an assumption:
+E1 = unweighted loss, E2 = positive class weighted by n_neg / n_pos of the training data
+(`class_weight="balanced"` in scikit-learn, `pos_weight` in PyTorch).
+
+## Selection and reporting
+
+- **Selection metric:** validation *monthly* Precision@10% (top 10% within each month, pooled;
+  `bankcall.metrics.evaluate`), tie-break validation PR-AUC. Chosen jointly over hyper-parameters
+  and E1/E2 for each (model, feature set).
+- **Reported on test** for the selected configuration of each (model, feature set): global and
+  monthly Precision@10% and Lift@10%, PR-AUC, each next to the random baseline of the same split,
+  with 95% bootstrap intervals (resampling calls within each month, 500 resamples).
+- Accuracy and calibrated probabilities are not reported.
+- **Primary comparison (RQ1):** models on A_base / A_no_month. **RQ2:** rolling-origin blocks.
+  **RQ3:** A vs B vs C vs D.
+
+## Changes
+
+1. **2026-12-19, tie handling in Precision@k.** A smoke-test run (`--quick`, small grid) showed
+   that macro-only models give (almost) the same score to every call in a month, so the top-10%
+   depended on the row order of the file. Precision@k now uses the expected number of hits under
+   random tie-breaking (`bankcall.metrics.expected_hits`). This is a correction to the metric
+   definition; no feature set, model family, search space or selection rule was changed. The
+   smoke-test numbers are discarded.
