@@ -43,6 +43,7 @@ from bankcall.data import (
     assign_split,
     load_macro,
     load_with_timeline,
+    macro_problems,
 )
 from bankcall.paths import MACRO_CSV, PROCESSED, REPORTS
 
@@ -55,6 +56,11 @@ CATEGORICAL_BASE = (FEATURE_GROUPS["customer"][1:] + FEATURE_GROUPS["financial"]
                     + ["contact", "month", "day_of_week", "poutcome"])
 FORBIDDEN = set(LEAKAGE_COLUMNS) | {TARGET, "target", "pdays", "row_id", "period", "year",
                                     "month_num", "month_index", "split"}
+# metadata saved next to the features for tracing and evaluation only - never model inputs
+METADATA = ["row_id", "period", "split"]
+
+AGE_BINS = [0, 25, 30, 35, 40, 45, 50, 55, 60, 70, 200]
+AGE_LABELS = ["<25", "25-29", "30-34", "35-39", "40-44", "45-49", "50-54", "55-59", "60-69", "70+"]
 
 
 # --------------------------------------------------------------------------- columns
@@ -64,6 +70,9 @@ def add_derived(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
     out["pdays_contacted"] = (out["pdays"] != 999).astype(int)
     out["days_since_prev"] = out["pdays"].where(out["pdays"] != 999, 0)
+    if "age" in out:
+        # categorical age group: lets logistic regression model the U-shaped age effect
+        out["age_group"] = pd.cut(out["age"], AGE_BINS, right=False, labels=AGE_LABELS).astype(str)
     return out
 
 
@@ -74,8 +83,20 @@ def feature_columns(feature_set: str, macro_columns: list[str] | None = None) ->
     A_no_month   A_base without `month` (month acts as a period identifier)
     B_lag{L}     A_base + external macro series lagged L months
     C_uci_macro  A_base + the five original UCI economic columns
+    D_macro_only the five UCI economic columns only (no customer information): separates the
+                 macro / period signal from the customer signal
+
+    Suffix `_agebins` (e.g. A_base_agebins) adds a categorical `age_group`, used by logistic
+    regression to capture the non-linear (U-shaped) age effect.
     """
+    if feature_set.endswith("_agebins"):
+        num, cat = feature_columns(feature_set.removesuffix("_agebins"), macro_columns)
+        if "age" not in num:
+            raise ValueError(f"{feature_set}: base set has no age column")
+        return num, cat + ["age_group"]
     num, cat = list(NUMERIC_BASE), list(CATEGORICAL_BASE)
+    if feature_set == "D_macro_only":
+        return list(FEATURE_GROUPS["economic"]), []
     if feature_set == "A_base":
         pass
     elif feature_set == "A_no_month":
@@ -93,7 +114,7 @@ def feature_columns(feature_set: str, macro_columns: list[str] | None = None) ->
 
 
 def feature_set_names(with_macro: bool) -> list[str]:
-    names = ["A_base", "A_no_month", "C_uci_macro"]
+    names = ["A_base", "A_no_month", "A_base_agebins", "A_no_month_agebins", "C_uci_macro", "D_macro_only"]
     if with_macro:
         names += [f"B_lag{lag}" for lag in MACRO_LAGS]
     return names
@@ -135,11 +156,15 @@ class TabularPreprocessor:
         return np.log1p(v) if col in LOG_COLUMNS else v
 
     def fit(self, train: pd.DataFrame) -> "TabularPreprocessor":
+        if train.empty:
+            raise ValueError("training data is empty")
+        if "split" in train.columns and not train["split"].eq("train").all():
+            raise ValueError("the preprocessor must be fitted on training rows only")
         self.n_train = len(train)
         for c in self.numeric:
             v = self._num_values(train, c)
-            if np.isnan(v).any():
-                raise ValueError(f"NaN in numeric column {c} of the training data")
+            if not np.isfinite(v).all():
+                raise ValueError(f"non-finite values (NaN/inf) in numeric column {c} of the training data")
             sd = float(v.std())
             self.means[c], self.stds[c] = float(v.mean()), (sd if sd > 0 else 1.0)
         for c in self.categorical:
@@ -161,8 +186,8 @@ class TabularPreprocessor:
             cols.append(df[c].astype(str).map(mapping).fillna(RARE_CODE).astype(np.int64).to_numpy())
         x_cat = np.column_stack(cols) if cols else np.zeros((len(df), 0), np.int64)
         y = df["target"].to_numpy(np.int64) if "target" in df else None
-        if np.isnan(x_num).any():
-            raise ValueError("NaN produced in numeric features")
+        if not np.isfinite(x_num).all():
+            raise ValueError("non-finite values (NaN/inf) produced in numeric features")
         return Encoded(x_num, x_cat, y)
 
     # -- views ----------------------------------------------------------------
@@ -208,6 +233,10 @@ def load_model_frame(drop_duplicates: bool = False) -> tuple[pd.DataFrame, list[
     macro_cols: list[str] = []
     if MACRO_CSV.exists():
         macro = load_macro()
+        problems = macro_problems(macro, periods=df["period"].unique().tolist(), lags=MACRO_LAGS)
+        if problems:
+            raise ValueError("external macro data incomplete; re-run `uv run bankcall-macro`:\n- "
+                             + "\n- ".join(problems))
         macro_cols = list(macro.columns)
         for lag in MACRO_LAGS:
             df = add_lagged_macro(df, macro, lag=lag)
@@ -218,6 +247,21 @@ def build(feature_set: str, df: pd.DataFrame, macro_cols: list[str]) -> tuple[Ta
     num, cat = feature_columns(feature_set, macro_cols)
     pre = TabularPreprocessor(num, cat).fit(df[df["split"] == "train"])
     return pre, {s: pre.transform(df[df["split"] == s]) for s in SPLIT}
+
+
+def range_table(df: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
+    """Training min/max of each numeric column (raw scale) and the share of val/test rows outside it."""
+    train = df[df["split"] == "train"]
+    rows = {}
+    for c in columns:
+        lo, hi = train[c].min(), train[c].max()
+        r = {"train_min": lo, "train_max": hi}
+        for s in [s for s in SPLIT if s != "train"]:
+            v = df.loc[df["split"] == s, c]
+            r[f"{s}_below"] = float((v < lo).mean())
+            r[f"{s}_above"] = float((v > hi).mean())
+        rows[c] = r
+    return pd.DataFrame(rows).T
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -248,9 +292,13 @@ def main(argv: list[str] | None = None) -> int:
     for name in feature_set_names(bool(macro_cols)):
         pre, enc = build(name, df, macro_cols)
         pre.to_json(out_dir / f"{name}_preprocessor.json")
-        np.savez_compressed(out_dir / f"{name}.npz",
-                            **{f"{part}_{s}": getattr(e, part) for s, e in enc.items()
-                               for part in ("x_num", "x_cat", "y")})
+        arrays = {f"{part}_{s}": getattr(e, part) for s, e in enc.items() for part in ("x_num", "x_cat", "y")}
+        for s in SPLIT:  # metadata for tracing / monthly evaluation only, never model inputs
+            part = df[df["split"] == s]
+            arrays[f"row_id_{s}"] = part["row_id"].to_numpy(np.int64)
+            arrays[f"period_{s}"] = part["period"].to_numpy(str)
+            arrays[f"split_{s}"] = part["split"].to_numpy(str)
+        np.savez_compressed(out_dir / f"{name}.npz", **arrays)
         L.append(f"| {name} | {len(pre.numeric)} | {len(pre.categorical)} | {pre.cardinalities} "
                  f"| {len(pre.onehot_feature_names())} |")
         if name == "A_base":
@@ -271,11 +319,22 @@ def main(argv: list[str] | None = None) -> int:
         L.append(f"| {c} | " + " | ".join(f"{shares[s][c]:.2%}" for s in SPLIT) + " |")
 
     L += ["", "## Covariate shift: mean of each standardised numeric feature per split", "",
-          "Training means are 0 by construction. Large values in val/test mean the later months lie "
-          "outside the range the model was trained on (extrapolation).", "",
+          "Training means are 0 by construction. A large mean shift shows the distribution moved; "
+          "whether rows fall *outside* the training range is shown in the next table.", "",
           "| feature set | feature | " + " | ".join(SPLIT) + " |", "|---|---|" + "---:|" * len(SPLIT)]
     for name, c, *means in shift_rows:
         L.append(f"| {name} | {c} | " + " | ".join(f"{m:+.2f}" for m in means) + " |")
+
+    range_cols = [r[1] for r in shift_rows if r[1] in df.columns]
+    rt = range_table(df, range_cols)
+    L += ["", "## Values outside the training range (raw scale)", "",
+          "Share of rows whose value is below the training minimum or above the training maximum. "
+          "Only these rows require true extrapolation.", "",
+          "| feature | train min | train max | val below | val above | test below | test above |",
+          "|---|---:|---:|---:|---:|---:|---:|"]
+    for c, r in rt.iterrows():
+        L.append(f"| {c} | {r.train_min:g} | {r.train_max:g} | {r.val_below:.1%} | {r.val_above:.1%} "
+                 f"| {r.test_below:.1%} | {r.test_above:.1%} |")
     L.append("")
 
     REPORTS.mkdir(parents=True, exist_ok=True)

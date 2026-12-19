@@ -103,8 +103,9 @@ changed the economic regime). Consequences for the design:
 - Calibrated probabilities from training will be far too low on the test months. Ranking
   metrics (Precision@k, Lift, PR-AUC) are unaffected by a constant shift, which is another
   reason to evaluate as a ranking problem.
-- The economic columns are constant within a month, so a model can use them to "recognise"
-  months. On a chronological split the test months have economic values never seen in
+- The economic columns vary almost only between months (four take a single value per month;
+  the daily `euribor3m` varies within months, but that is <0.1% of its variance), so a model can
+  use them to "recognise" months. On a chronological split the test months have economic values never seen in
   training — an ablation **with vs. without economic features** is needed to show whether the
   model learns about customers or about the macro regime.
 - Alternative to report as a robustness check (Step 5/9): a rolling-origin evaluation

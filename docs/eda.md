@@ -6,6 +6,17 @@ All numbers come from `uv run bankcall-eda` (full tables in `reports/eda.md`, fi
 the validation/test months into modelling choices. Plots about time and the economy use all
 periods, because describing the shift is their purpose.
 
+> **Disclosure — later-period labels were looked at.** Q1 (class balance per split), the
+> time-trend plot, the previous-campaign plot (figure 05) and the interest-rate analysis use
+> labels from the validation and **test** months, and some of these findings shaped the
+> experiment design (the A / A_no_month / B / C / D feature sets, monthly evaluation, rolling-origin
+> robustness check). No model was fitted on these rows and no test score has been computed, so
+> this is not leakage into a model, but the test set is not completely unseen. To limit the
+> consequences, **the experimental protocol is frozen before any model is evaluated on the test
+> set** (feature sets, metrics, model families, hyper-parameter search spaces; selection on the
+> validation split only), and model choices will not be revised after looking at test results.
+> Any later change will be reported as such.
+
 ## Q1. Is the target imbalanced?
 
 ![](../reports/figures/eda/01_class_balance.png)
@@ -20,8 +31,10 @@ periods, because describing the shift is their purpose.
 **Yes in training, no in testing.** The training data is strongly imbalanced (≈14 : 1), while the test
 months are almost balanced. Consequences:
 - accuracy is meaningless (a model predicting "no" for everyone is 93% accurate in training);
-- training should re-weight the positive class (e.g. `pos_weight` in `BCEWithLogitsLoss`, class
-  weights in logistic regression / GBDT) rather than resample;
+- whether re-weighting the positive class helps *ranking* is an empirical question, so it is
+  tested rather than assumed: **E1 standard BCE vs E2 positive-class-weighted BCE**
+  (`pos_weight` in `BCEWithLogitsLoss`, class weights in logistic regression / GBDT), chosen on
+  validation Precision@10%. No resampling;
 - evaluation uses ranking metrics (Precision@10%, Lift@10%, PR-AUC), always next to the
   random-ranking baseline (= the base rate of the evaluated period);
 - predicted probabilities learned at a 6.7% base rate will be badly calibrated for 52% months;
@@ -50,8 +63,10 @@ months are almost balanced. Consequences:
 \*direction-free ROC-AUC of the raw numeric value; 0.5 = no signal.
 
 **The strongest single signals are the economic columns and `month` — and all of them are
-time proxies.** The five economic columns are constant within a month and strongly collinear
-(|r| between 0.48 and 0.98, figure 07). Inside the training period `month` mostly identifies
+time proxies.** Four of the five economic columns (emp.var.rate, cons.price.idx, cons.conf.idx,
+nr.employed) take a single value per month; the daily `euribor3m` also varies within months (up to
+22 distinct values in a month) but that within-month variation is less than 0.1% of its total
+variance. All five are strongly collinear (|r| between 0.48 and 0.98, figure 07). Inside the training period `month` mostly identifies
 specific campaigns: October 2008 (67 calls, 63% yes) and March 2009 (282 calls, 45% yes) are
 tiny, highly successful months, while May 2008 + May 2009 contain 13,557 calls at 5.6%. A model can
 use these columns to recognise *periods* rather than *customers*, and on a chronological split the
@@ -143,8 +158,9 @@ observable here).
 | step | decision from the EDA |
 |---|---|
 | 3b preprocessing | pdays → flag + days; keep `unknown` levels; handle rare levels; keep duplicates (+ sensitivity check); fit encoders/scalers on training data only |
-| 4 features | age raw (+ bins for logistic regression); feature sets A (with/without `month`), B (lag 1–3), C |
+| 4 features | age raw (+ `age_group` bins for logistic regression); feature sets A (with/without `month`), B (lag 1–3), C, and D (macro only, no customer data) |
 | 5 split | keep the chronological split as primary; add rolling-origin evaluation because the base rate changes so much between periods |
-| 6–8 training | positive-class weighting; early stopping on validation PR-AUC or Precision@10%, never on the test set |
-| 9 evaluation | Precision@10%, Lift@10%, PR-AUC, each next to the random baseline of the same period; no accuracy; no claims about calibrated probabilities |
+| 6–8 training | E1 standard vs E2 positive-class-weighted loss, chosen on validation; early stopping on validation Precision@10% / PR-AUC, never on the test set |
+| 9 evaluation | global and **monthly** Precision@10% / Lift@10% (top 10% within each month) and PR-AUC, each next to the random baseline of the same period (`bankcall.metrics`); no accuracy; no claims about calibrated probabilities |
+| sequence models | an LSTM on macro history is **not** part of the core plan: 26 distinct months and no client IDs give it too little to learn; FT-Transformer is completed first |
 | report | the subscription-rate rise must not be interpreted as a causal effect of the economy |

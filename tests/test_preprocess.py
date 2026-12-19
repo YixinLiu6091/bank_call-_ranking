@@ -12,6 +12,7 @@ from bankcall.preprocess import (
     drop_raw_duplicates,
     feature_columns,
     feature_set_names,
+    range_table,
 )
 
 
@@ -151,3 +152,57 @@ def test_drop_raw_duplicates_keeps_first():
     row = {c: "x" for c in EXPECTED_COLUMNS}
     df = pd.DataFrame([row, row, {**row, "age": "y"}])
     assert len(drop_raw_duplicates(df)) == 2
+
+
+# ---- safety checks added after review -----------------------------------
+
+def test_infinite_values_are_rejected_in_fit_and_transform():
+    df = _frame()
+    df["age"] = df["age"].astype(float)
+    df.loc[0, "age"] = np.inf
+    with pytest.raises(ValueError):
+        _fit(df)
+    good = _fit(_frame())
+    bad = _frame()
+    bad["age"] = bad["age"].astype(float)
+    bad.loc[bad.index[-1], "age"] = np.inf
+    with pytest.raises(ValueError):
+        good.transform(bad)
+
+
+def test_fit_refuses_non_training_rows_and_empty_data():
+    df = _frame()
+    pre = TabularPreprocessor(["age"], ["job"], min_count=5)
+    with pytest.raises(ValueError):
+        pre.fit(df)  # contains test rows
+    with pytest.raises(ValueError):
+        pre.fit(df.iloc[0:0])
+
+
+def test_macro_only_set_has_no_customer_information():
+    num, cat = feature_columns("D_macro_only")
+    assert cat == [] and "age" not in num and len(num) == 5
+
+
+def test_macro_only_preprocessor_handles_no_categoricals():
+    df = _frame()
+    for c in ["emp.var.rate", "cons.price.idx", "cons.conf.idx", "euribor3m", "nr.employed"]:
+        df[c] = np.arange(len(df), dtype=float)
+    num, cat = feature_columns("D_macro_only")
+    pre = TabularPreprocessor(num, cat).fit(df[df["split"] == "train"])
+    enc = pre.transform(df)
+    assert enc.x_cat.shape == (len(df), 0) and pre.onehot(enc).shape == (len(df), 5)
+
+
+def test_agebins_suffix_adds_age_group():
+    num, cat = feature_columns("A_base_agebins")
+    assert cat[-1] == "age_group" and "age" in num
+    out = add_derived(pd.DataFrame({"pdays": [999, 999, 999], "age": [18, 64, 80]}))
+    assert out["age_group"].tolist() == ["<25", "60-69", "70+"]
+
+
+def test_range_table_counts_rows_outside_training_range():
+    df = pd.DataFrame({"x": [1.0, 2.0, 0.5, 3.0, 2.5], "split": ["train", "train", "val", "test", "test"]})
+    rt = range_table(df, ["x"])
+    assert rt.loc["x", "val_below"] == 1.0 and rt.loc["x", "test_above"] == 1.0
+    assert rt.loc["x", "test_below"] == 0.0
