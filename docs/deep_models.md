@@ -177,6 +177,33 @@ always selecting the fewest boosting rounds.
 
 ![](../reports/figures/deep_curves_A_base.png)
 
+### Robustness over time (rolling origin, RQ2)
+
+`uv run bankcall-deep rolling` refits each frozen configuration on every block's history for the fixed
+number of epochs restored in tuning (per seed; no early stopping on the evaluated block) and averages the
+three seeds. Full table, including the baselines: `reports/deep_rolling.md`.
+
+Mean monthly lift over the three out-of-sample 2010 blocks:
+
+| feature set | logistic regression | GBDT | MLP | FT-Transformer |
+|---|---:|---:|---:|---:|
+| A_base | 1.51 | 1.57 | 1.59 | 1.47 |
+| A_no_month | 1.49 | 1.49 | 1.54 | 1.50 |
+| C_uci_macro | 1.52 | 1.48 | 1.60 | 1.60 |
+| D_macro_only | 1.07 | 0.97 | 0.90 | 0.98 |
+
+- Every customer-based model beats random calling in every block, including the two development
+  blocks (lowest monthly lift 1.31), so the ranking ability is stable over time.
+- The MLP has the highest (or joint highest) mean out-of-sample lift on each customer-based feature set,
+  but the margin over the best baseline is only 0.02–0.08, and no model leads in every block (e.g. GBDT is
+  best in 2010-03–05 on A_base, logistic regression in 2010-06–08). Per-block intervals are not computed;
+  with 635–773 calls per block these differences are within noise.
+- The FT-Transformer does not consistently beat the MLP (equal on C, lower on A_base and A_no_month).
+- Macro-only models stay close to random in every block (mean lift 0.90–1.07).
+
+This agrees with the primary test result: neural models are competitive and the MLP is marginally ahead,
+but there is no clear, consistent advantage over well-tuned baselines.
+
 ### Limitations
 
 - Small test set (2,058 calls, 13–32 calls per month in the top 10%): differences of a few points cannot
