@@ -1,90 +1,116 @@
 # Baselines (Steps 5–6)
 
-Run: `uv run bankcall-baselines` (about 1 minute). Full tables: `reports/baselines.md`;
-raw results: `reports/results/baselines_*.csv`. Everything follows the frozen protocol in
-`docs/experiment_protocol.md` (selection on validation monthly Precision@10%, test scored once).
+Run: `uv run bankcall-baselines` (about 3–4 minutes). Full tables: `reports/baselines.md`;
+raw results: `reports/results/baselines_*.csv`. Everything follows the protocol in
+`docs/experiment_protocol.md` (selection on validation monthly Precision@10% with a 0.5 pp
+tie tolerance broken by average precision; test scored once). The changes made after the first
+run are listed in the protocol's "Changes" section.
 
 ## Step 5 — splits
 
 - **Primary split:** train 2008-05 – 2009-05 (36,224 calls, 6.7% yes), val 2009-06 – 2009-12
   (2,906, 39.1%), test 2010-03 – 2010-11 (2,058, 52.1%).
 - **Rolling origin:** 5 blocks of ~3 months between 2009-06 and 2010-11; for each block the
-  preprocessing and the model are refitted on all earlier months, with the hyper-parameters
-  selected on the primary validation split.
+  preprocessing and the model are refitted on all earlier months, with the hyper-parameters selected
+  on the primary validation split. The two 2009 blocks overlap the validation period and are
+  therefore only *development diagnostics*; the three 2010 blocks are out-of-sample.
 
 ## Step 6 — results on the test months (2010)
 
 ![](../reports/figures/baselines_test.png)
 
-Random calling finds subscribers in 52.2% of calls (monthly budget of 10%).
+Random calling finds subscribers in 52.2% of calls (10% monthly budget).
 
 | feature set | logistic regression: monthly P@10% [95% CI] | GBDT: monthly P@10% [95% CI] |
 |---|---:|---:|
-| A_base | 79.6% [73.9, 84.8] | 75.3% [69.3, 81.5] |
-| A_no_month | 79.6% [72.5, 83.9] | 73.9% [67.0, 79.1] |
-| B_lag1 | 80.6% [74.9, 84.8] | 79.1% [73.9, 84.8] |
-| B_lag2 | 80.1% [74.9, 84.8] | 78.2% [71.7, 83.1] |
-| B_lag3 | 78.2% [73.7, 84.4] | 75.8% [68.7, 81.6] |
-| C_uci_macro | 79.6% [74.2, 84.8] | 83.4% [77.7, 88.2] |
-| D_macro_only | 56.0% [50.4, 61.9] | 52.2% [50.0, 54.1] |
+| A_base | 75.8% [70.6, 82.5] | 76.8% [70.5, 82.5] |
+| A_no_month | 79.1% [72.5, 83.4] | 68.7% [63.5, 75.8] |
+| B_lag1 | 78.7% [72.5, 83.9] | 82.0% [75.8, 86.8] |
+| B_lag2 | 78.2% [72.5, 83.4] | 80.1% [73.9, 84.8] |
+| B_lag3 | 78.2% [71.6, 82.9] | 78.7% [73.5, 83.9] |
+| C_uci_macro | 76.3% [71.1, 82.9] | 83.9% [79.1, 88.9] |
+| D_macro_only | 56.0% [49.9, 62.0] | 52.2% [50.0, 54.3] |
+
+Intervals: percentile bootstrap resampling calls within each month — uncertainty conditional on
+the observed months, assuming calls are roughly independent within a month (there are no client
+IDs, so a customer-level cluster bootstrap is impossible).
+
+### Paired comparisons (test, 2,000 paired bootstrap resamples)
+
+| comparison | monthly P@10%: A − B [95% CI] | global P@10%: A − B [95% CI] |
+|---|---:|---:|
+| logreg vs GBDT, A_base | −0.9 [−7.1, +7.1] | **+17.0 [+9.7, +24.3]** |
+| logreg vs GBDT, A_no_month | **+10.4 [+0.5, +16.1]** | **+9.1 [+0.5, +16.0]** |
+| logreg vs GBDT, C_uci_macro | **−7.6 [−13.7, −0.5]** | **+7.8 [+0.5, +14.6]** |
+| logreg vs GBDT, B_lag1 | −3.3 [−9.5, +3.3] | **+16.0 [+9.2, +23.8]** |
+| logreg: A_no_month vs A_base | +3.3 [−3.3, +6.6] | +3.9 [−2.4, +9.7] |
+| logreg: C vs A_base | +0.5 [−3.3, +4.3] | −1.9 [−7.3, +3.9] |
+| logreg: B_lag1 vs A_base | +2.8 [−2.4, +5.7] | +0.5 [−4.4, +5.8] |
+| GBDT: A_no_month vs A_base | −8.1 [−13.7, +0.9] | **+11.8 [+4.4, +20.9]** |
+| GBDT: C vs A_base | **+7.1 [+1.4, +14.0]** | **+7.3 [+2.9, +12.6]** |
+| GBDT: B_lag1 vs A_base | +5.2 [−0.5, +10.9] | +1.5 [−2.9, +5.3] |
+| logreg / GBDT: D vs A_base | **−19.9 / −24.6** | **−25.2 / −13.3** |
+
+Percentage points; bold = 95% interval excludes 0. Twenty-four comparisons are made, so intervals
+that only just exclude 0 (p ≈ 0.04) would not survive a multiple-comparison correction and are
+treated as suggestive.
 
 ### Findings
 
-**1. Customer and campaign information ranks well, even two years after the training data.**
-With only pre-call customer and campaign features (A), the top 10% called each month contain
-about 80% subscribers versus 52% for random calling (lift ≈ 1.5). The 95% intervals stay well
-above the random line.
+**1. Customer and campaign information ranks well, two years after the training data.** With
+only pre-call customer and campaign features (A_base / A_no_month), the top 10% called each month
+contain 76–79% subscribers versus 52% for random calling (lift ≈ 1.5), with intervals well above random.
 
-**2. Logistic regression and gradient-boosted trees are statistically indistinguishable.** The
-best single number is GBDT on C (83.4%), but its interval overlaps almost every other customer-based
-row. On A, logistic regression is slightly ahead of GBDT. These are the numbers the neural models
-in Step 7 must beat.
+**2. Which baseline is "better" depends on the feature set and on the metric.**
+- *Within months*, logistic regression and GBDT do not differ on A_base or B_lag1 (intervals contain 0);
+  logistic regression is ahead on A_no_month and GBDT is ahead on C, both only marginally (p ≈ 0.04–0.05).
+- *Globally* (all 2010 calls ranked together), logistic regression is clearly better on every feature
+  set (+8 to +17 pp). GBDT learns sharper period-specific patterns from `month` and macro values, and a
+  tree cannot extrapolate beyond the training range (`docs/preprocessing.md`), which hurts it when
+  months are compared with each other.
 
-**3. Macro data adds almost nothing *within* a month — and on its own it predicts nothing.**
-- A vs B/C: within-month precision barely changes (logistic regression 79.6% → 78.2–80.6%).
-- D (macro only) is at the random level for monthly ranking. This is expected, because macro
-  values are (almost) the same for everyone in a month. More tellingly, D is **also at or below
-  random for the global ranking** (logistic regression 50.5%, GBDT 45.5% vs 52.1%): the relation
-  between macro conditions and subscription learned in 2008–09 does not carry over to 2010, where all
-  macro values lie outside the training range (`docs/preprocessing.md`).
+The neural models in Step 7 therefore face two strong references: logistic regression on
+A_no_month (79.1% monthly, best global ranking and AP) and GBDT on C (83.9% monthly).
 
-**4. `month` and macro features damage the *global* ranking.** When all 2010 calls are ranked
-together (global P@10%):
+**3. `month` acts as a period identifier — strongly for GBDT, weakly for a regularised linear model.**
+For GBDT, removing `month` leaves within-month precision statistically unchanged but improves the
+global ranking by +11.8 pp [+4.4, +20.9]. For logistic regression the selected (strongly regularised,
+C = 0.01) model barely relies on `month`, and the difference is not significant (+3.9 pp [−2.4, +9.7]);
+an earlier, weakly regularised fit showed a large effect (see the protocol's change 2), which shows the
+month effect depends on how freely the model can fit it. Logistic regression on A_no_month has the best
+global P@10% (79.6%) and the best AP (0.710) of all baselines. This supports the EDA concern and is one
+reason why the monthly metric is the primary one.
 
-| logistic regression | global P@10% | PR-AUC |
-|---|---:|---:|
-| A_base | 64.1% | 0.615 |
-| **A_no_month** | **80.1%** | **0.710** |
-| C_uci_macro | 55.3% | 0.626 |
+**4. Macro information: some value inside GBDT, little evidence elsewhere, and none on its own.**
+- For logistic regression, adding macro data (B, C) does not change monthly or global precision
+  significantly.
+- For GBDT, the original UCI macro columns (C) improve within-month precision by +7.1 pp
+  [+1.4, +14.0]; the lagged external series (B_lag1) give +5.2 pp, not significant. Possible reasons:
+  the daily `euribor3m` varies slightly within a month, and trees can form customer × macro
+  interactions. This needs to be checked again with the neural models.
+- Macro-only models provide limited evidence of within-month ranking value (logistic regression
+  56.0% [49.9, 62.0] vs 52.2% random; GBDT exactly random), and their global ranking does not
+  generalise to 2010 (logistic regression 50.5%, GBDT 45.5% vs 52.1% random): the macro–subscription
+  relation learned in 2008–09 does not carry over to macro values outside the training range.
 
-Within each month the three are equal (79.6%), but `month` and the macro columns make the model
-prefer calls from the wrong months of 2010, because the month and macro patterns of 2008–09 do not
-hold in 2010. Removing `month` gives the best global ranking and the best PR-AUC of all baselines.
-This supports the EDA concern that these columns act as period identifiers, and shows why the
-monthly metric is the fairer primary metric.
+**5. Class weighting (E1 vs E2) makes no consistent difference.** Both appear among the selected
+configurations. On validation the best E1 and E2 configurations differ by at most 0.7 pp for
+logistic regression and at most 5.4 pp for GBDT (on C, in favour of E2); GBDT selects E2 for A_base,
+B_lag1 and C and E1 for A_no_month, B_lag2 and B_lag3. Weighting stays a tuned factor rather than a
+default.
 
-**5. Class weighting (E1 vs E2) makes no consistent difference.** On validation the best E1 and
-E2 configurations differ by at most 4.8 points (GBDT on A_base); logistic regression mostly
-selects E1, GBDT mostly E2. Weighting is therefore kept as a tuned factor rather than a default.
-
-**6. The ranking is stable over time (rolling origin).** Monthly Precision@10% per block:
-
-| model / set | 2009-06–08 (36%) | 2009-09–12 (44%) | 2010-03–05 (57%) | 2010-06–08 (52%) | 2010-09–11 (47%) | mean lift |
-|---|---:|---:|---:|---:|---:|---:|
-| logreg A_base | 56.9% | 73.0% | 82.1% | 82.3% | 72.3% | 1.56 |
-| logreg C | 56.9% | 77.0% | 83.6% | 79.1% | 76.9% | 1.59 |
-| GBDT A_base | 54.5% | 72.2% | 91.0% | 83.5% | 78.5% | 1.61 |
-| GBDT C | 57.8% | 73.8% | 89.6% | 80.2% | 86.2% | 1.65 |
-| logreg D | 40.5% | 29.0% | 54.1% | 38.4% | 48.5% | 0.90 |
-| GBDT D | 37.3% | 43.6% | 56.8% | 39.9% | 41.0% | 0.93 |
-
-Customer-based models beat random calling in every block (lift 1.5–1.65 on average); macro-only
-models never do. Lifts are lowest in the first block (summer 2009), right after the strongest shift.
+**6. Over time (rolling origin) the customer-based models keep their advantage.** Mean monthly lift
+over the three out-of-sample 2010 blocks: logistic regression 1.49–1.52 (A_base, A_no_month, C), GBDT
+1.48–1.57; every customer-based model beats random in every block. Macro-only models average 1.07
+(logistic regression, one block at 1.22) and 0.97 (GBDT): close to random, with occasional blocks
+above it.
 
 ## Caveats
 
-- The test set is small (2,058 calls; 13–32 calls per month in the top 10%), hence the wide
-  intervals; differences of a few points between models are not meaningful.
-- Baselines use scikit-learn; the neural models (Step 7) are implemented in PyTorch as required.
-- One metric correction (tie handling) was made after a smoke-test run; see the "Changes" section
-  of the protocol.
+- **Selection is fragile on a small validation set.** Candidates often differ by a single call;
+  this is why a tie tolerance was introduced (protocol, change 2). Small numerical differences (an
+  unconverged solver on different platforms) were enough to change the selected configuration; the
+  logistic regression solver now converges to machine precision. GBDT always selected the smallest
+  number of rounds (100), at the edge of the grid.
+- The test set is small (2,058 calls; 13–32 calls per month in the top 10%), hence wide intervals.
+- Baselines use scikit-learn; the neural models (Step 7) are implemented in PyTorch.

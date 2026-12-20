@@ -32,8 +32,8 @@ the `_agebins` variant of each set that contains `age`.
 | model | implementation | input | search space |
 |---|---|---|---|
 | random ranking | analytic expectation | – | – |
-| logistic regression | scikit-learn, L2, lbfgs | one-hot | C ∈ {0.01, 0.1, 1, 10} |
-| gradient-boosted trees | scikit-learn `HistGradientBoostingClassifier`, native categorical | x_num + x_cat | learning_rate ∈ {0.05, 0.1}, max_leaf_nodes ∈ {15, 31}, max_iter 300, early stopping on an internal 10% of train |
+| logistic regression | scikit-learn, L2, newton-cholesky (tol 1e-12) | one-hot | C ∈ {0.01, 0.1, 1, 10} |
+| gradient-boosted trees | scikit-learn `HistGradientBoostingClassifier`, native categorical, no internal early stopping | x_num + x_cat | learning_rate ∈ {0.05, 0.1}, max_leaf_nodes ∈ {15, 31}, max_iter ∈ {100, 200, 300} |
 | MLP (Step 7) | PyTorch, categorical embeddings | x_num + x_cat | embedding dim ∈ {8, 16}; hidden ∈ {(128, 128), (256, 128)}; dropout ∈ {0.1, 0.3}; AdamW lr 1e-3, weight decay ∈ {1e-5, 1e-4}; ≤ 50 epochs, early stopping (patience 5) on the selection metric |
 | FT-Transformer (Step 7) | PyTorch (Gorishniy et al., 2021) | x_num + x_cat | d_token ∈ {32, 64}; blocks ∈ {2, 3}; 4 heads; attention dropout ∈ {0.1, 0.2}; AdamW lr ∈ {1e-4, 3e-4}, weight decay 1e-5; ≤ 50 epochs, early stopping (patience 5) |
 
@@ -46,11 +46,19 @@ E1 = unweighted loss, E2 = positive class weighted by n_neg / n_pos of the train
 ## Selection and reporting
 
 - **Selection metric:** validation *monthly* Precision@10% (top 10% within each month, pooled;
-  `bankcall.metrics.evaluate`), tie-break validation PR-AUC. Chosen jointly over hyper-parameters
-  and E1/E2 for each (model, feature set).
+  `bankcall.metrics.evaluate`). Configurations within **0.5 percentage points** of the best value
+  are treated as tied (about one call on the validation split) and the tie is broken by validation
+  average precision (AP). Chosen jointly over hyper-parameters and E1/E2 for each (model, feature set).
 - **Reported on test** for the selected configuration of each (model, feature set): global and
-  monthly Precision@10% and Lift@10%, PR-AUC, each next to the random baseline of the same split,
-  with 95% bootstrap intervals (resampling calls within each month, 500 resamples).
+  monthly Precision@10% and Lift@10%, average precision (AP; no-skill reference = base rate), each
+  next to the random baseline of the same split, with 95% bootstrap intervals (resampling calls
+  within each month, 1,000 resamples). Model differences are tested with a **paired bootstrap**
+  (same resampled calls for both models, 2,000 resamples). Intervals describe uncertainty
+  conditional on the observed months, assuming calls are roughly independent within a month
+  (no client IDs, so no customer-level cluster bootstrap).
+- **Rolling-origin blocks** that fall inside the validation period (2009-06–08, 2009-09–12) are
+  reported as *development-period diagnostics*, because the hyper-parameters were selected on that
+  period; only the three 2010 blocks are true out-of-sample evaluations.
 - Accuracy and calibrated probabilities are not reported.
 - **Primary comparison (RQ1):** models on A_base / A_no_month. **RQ2:** rolling-origin blocks.
   **RQ3:** A vs B vs C vs D.
@@ -63,3 +71,20 @@ E1 = unweighted loss, E2 = positive class weighted by n_neg / n_pos of the train
    random tie-breaking (`bankcall.metrics.expected_hits`). This is a correction to the metric
    definition; no feature set, model family, search space or selection rule was changed. The
    smoke-test numbers are discarded.
+2. **2026-12-19, after the first full baseline run (commit `6c1b793`), following a methodological
+   review.** Test results of that run had been seen; none of the changes below was chosen to
+   improve a test score, and the first-run results remain in the git history.
+   - *Selection tolerance.* The same code gave different selected logistic-regression
+     configurations on two machines (macOS vs Linux, different numpy / scikit-learn builds): the
+     validation monthly Precision@10% of the candidates differed by one call (65.19% vs 65.53%), and the
+     choice of C flipped. Near-ties (< 0.5 pp) are now broken by validation AP. The root cause was that
+     the lbfgs solver stopped before full convergence (75 iterations, coefficients still changing in
+     the 6th decimal), so different BLAS builds ended at slightly different points; logistic regression
+     now uses the second-order `newton-cholesky` solver (tol 1e-12), which reaches the unique L2
+     optimum in 6–7 iterations. Same model and penalty grid; only the numerical solver changed.
+   - *GBDT early stopping.* The internal early-stopping split was a random 10% of training rows,
+     which ignores time order. It is switched off and the number of boosting rounds
+     (100 / 200 / 300) is selected on the chronological validation split instead.
+   - *Reporting.* Paired bootstrap tests added; bootstrap resamples raised to 1,000 (CIs) / 2,000
+     (paired tests); rolling blocks inside the validation period labelled as development diagnostics;
+     "PR-AUC" renamed to average precision (AP) to match the computation.

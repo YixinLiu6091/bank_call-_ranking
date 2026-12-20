@@ -36,3 +36,16 @@ def test_random_baseline_matches_base_rate():
     r = random_baseline(y, period)
     assert r["global_precision"] == r["base_rate"] == np.mean(y)
     assert r["monthly_precision"] == 0.375  # k = 2 in each month: (2*0.25 + 2*0.5) / 4
+
+
+def test_selection_treats_near_ties_as_ties_and_uses_ap():
+    from bankcall.baselines import select
+
+    cands = [({"monthly_precision": 0.655, "ap": 0.46}, "c1", None),
+             ({"monthly_precision": 0.652, "ap": 0.53}, "c2", None),   # within 0.5 pp -> tied, better AP
+             ({"monthly_precision": 0.600, "ap": 0.90}, "c3", None)]   # clearly worse -> not eligible
+    assert select(cands)[1] == "c2"
+
+
+def test_gbdt_grid_tunes_number_of_rounds():
+    assert {c.p["max_iter"] for c in configs("gbdt")} == {100, 200, 300}

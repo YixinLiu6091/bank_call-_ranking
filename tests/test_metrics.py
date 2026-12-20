@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from bankcall.metrics import evaluate, lift_at_k, monthly_table, n_top, pr_auc, precision_at_k
+from bankcall.metrics import average_precision, evaluate, lift_at_k, monthly_table, n_top, precision_at_k
 
 
 def test_n_top_rounds_up_and_is_at_least_one():
@@ -15,7 +15,7 @@ def test_perfect_and_worst_ranking():
     assert precision_at_k(y, y.astype(float), 0.1) == 1.0
     assert precision_at_k(y, -y.astype(float), 0.1) == 0.0
     assert lift_at_k(y, y.astype(float), 0.1) == pytest.approx(1 / 0.2)
-    assert pr_auc(y, y.astype(float)) == 1.0
+    assert average_precision(y, y.astype(float)) == 1.0
 
 
 def test_ties_use_expected_value_not_row_order():
@@ -59,3 +59,30 @@ def test_bootstrap_ci_contains_point_estimate_and_is_reproducible():
     lo, hi = ci["monthly_precision"]
     assert lo <= point["monthly_precision"] <= hi
     assert ci == bootstrap_ci(y, score, period, n_boot=100)
+
+
+def test_paired_bootstrap_detects_clear_difference_and_not_identical_models():
+    from bankcall.metrics import paired_bootstrap
+
+    rng = np.random.default_rng(2)
+    period = np.repeat(["A", "B", "C"], 300)
+    y = rng.integers(0, 2, 900)
+    good = y + rng.normal(0, 0.5, 900)
+    noise = rng.normal(0, 1, 900)
+    res = paired_bootstrap(y, good, noise, period, n_boot=300)
+    assert res["diff"] > 0 and res["lo"] > 0 and res["p_value"] < 0.05
+    same = paired_bootstrap(y, good, good, period, n_boot=100)
+    assert same["diff"] == 0 and same["lo"] == 0 and same["hi"] == 0
+
+
+def test_fast_bootstrap_metrics_match_evaluate():
+    from bankcall.metrics import _fast_metrics
+
+    rng = np.random.default_rng(3)
+    period = np.repeat(["A", "B"], 150)
+    y = rng.integers(0, 2, 300).astype(float)
+    s = rng.normal(size=300)
+    groups = [np.flatnonzero(period == p) for p in ["A", "B"]]
+    fast, full = _fast_metrics(y, s, groups, 0.1), evaluate(y, s, period)
+    for m in ("monthly_precision", "global_precision", "ap"):
+        assert fast[m] == pytest.approx(full[m])

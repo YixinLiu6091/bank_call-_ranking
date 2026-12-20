@@ -11,7 +11,8 @@ Two ways to spend a 10% calling budget:
 Metrics
 * precision@k : share of subscribers among the called customers
 * lift@k      : precision@k / precision of random calling under the same budget
-* PR-AUC      : average precision over the whole ranking (threshold-free)
+* AP          : average precision (scikit-learn `average_precision_score`), used in this project
+                to summarise the whole precision-recall curve; its no-skill reference is the base rate
 
 Ties in the score are handled by taking the *expected* number of hits under random tie-breaking
 (customers tied at the cut-off share the remaining calls), so results do not depend on row order.
@@ -56,7 +57,7 @@ def lift_at_k(y: np.ndarray, score: np.ndarray, frac: float = DEFAULT_FRAC) -> f
     return precision_at_k(y, score, frac) / base if base > 0 else float("nan")
 
 
-def pr_auc(y: np.ndarray, score: np.ndarray) -> float:
+def average_precision(y: np.ndarray, score: np.ndarray) -> float:
     return float(average_precision_score(y, score))
 
 
@@ -81,7 +82,7 @@ def evaluate(y, score, period=None, frac: float = DEFAULT_FRAC) -> dict[str, flo
         "base_rate": float(y.mean()),
         "global_precision": precision_at_k(y, score, frac),
         "global_lift": lift_at_k(y, score, frac),
-        "pr_auc": pr_auc(y, score),
+        "ap": average_precision(y, score),
     }
     if period is not None:
         t = monthly_table(y, score, period, frac)
@@ -93,18 +94,62 @@ def evaluate(y, score, period=None, frac: float = DEFAULT_FRAC) -> dict[str, flo
     return out
 
 
-def bootstrap_ci(y, score, period, metrics=("monthly_precision", "global_precision", "pr_auc"),
-                 n_boot: int = 500, frac: float = DEFAULT_FRAC, seed: int = 0, alpha: float = 0.05
-                 ) -> dict[str, tuple[float, float]]:
-    """Percentile bootstrap intervals, resampling calls with replacement *within each month*
-    (so every resample keeps the monthly structure and budget)."""
-    y, score, period = np.asarray(y), np.asarray(score, dtype=float), np.asarray(period)
+def _fast_metrics(y: np.ndarray, score: np.ndarray, groups: list[np.ndarray], frac: float) -> dict[str, float]:
+    """monthly_precision, global_precision and AP without pandas (used inside the bootstrap)."""
+    hits = ks = 0.0
+    for g in groups:
+        k = n_top(len(g), frac)
+        hits += expected_hits(y[g], score[g], k)
+        ks += k
+    return {"monthly_precision": hits / ks, "global_precision": precision_at_k(y, score, frac),
+            "ap": average_precision(y, score)}
+
+
+def _resample(period: np.ndarray, n_boot: int, seed: int):
+    """Yield bootstrap index arrays, resampling calls with replacement *within each month*."""
     rng = np.random.default_rng(seed)
     groups = [np.flatnonzero(period == p) for p in np.unique(period)]
-    draws: dict[str, list[float]] = {m: [] for m in metrics}
     for _ in range(n_boot):
-        idx = np.concatenate([rng.choice(g, size=len(g), replace=True) for g in groups])
-        res = evaluate(y[idx], score[idx], period[idx], frac)
+        parts = [rng.choice(g, size=len(g), replace=True) for g in groups]
+        offsets = np.cumsum([0] + [len(x) for x in parts])
+        yield np.concatenate(parts), [np.arange(offsets[i], offsets[i + 1]) for i in range(len(parts))]
+
+
+def bootstrap_ci(y, score, period, metrics=("monthly_precision", "global_precision", "ap"),
+                 n_boot: int = 1000, frac: float = DEFAULT_FRAC, seed: int = 0, alpha: float = 0.05
+                 ) -> dict[str, tuple[float, float]]:
+    """Percentile bootstrap intervals, resampling calls within each month.
+
+    Interpretation: uncertainty *conditional on the observed evaluation months*, assuming calls are
+    approximately independent within a month. Without client IDs a customer-level cluster bootstrap
+    is not possible.
+    """
+    y, score, period = np.asarray(y, dtype=float), np.asarray(score, dtype=float), np.asarray(period)
+    draws: dict[str, list[float]] = {m: [] for m in metrics}
+    for idx, groups in _resample(period, n_boot, seed):
+        res = _fast_metrics(y[idx], score[idx], groups, frac)
         for m in metrics:
             draws[m].append(res[m])
     return {m: (float(np.quantile(v, alpha / 2)), float(np.quantile(v, 1 - alpha / 2))) for m, v in draws.items()}
+
+
+def paired_bootstrap(y, score_a, score_b, period, metric: str = "monthly_precision", n_boot: int = 2000,
+                     frac: float = DEFAULT_FRAC, seed: int = 0, alpha: float = 0.05) -> dict[str, float]:
+    """Paired bootstrap of the difference metric(A) - metric(B) on the *same* resampled calls.
+
+    Returns the observed difference, its percentile CI and a two-sided bootstrap p-value
+    (2 x the smaller share of resampled differences on either side of 0). If the CI contains 0
+    there is not enough evidence that the two models differ on this evaluation set.
+    """
+    y = np.asarray(y, dtype=float)
+    a, b, period = np.asarray(score_a, dtype=float), np.asarray(score_b, dtype=float), np.asarray(period)
+    groups0 = [np.flatnonzero(period == p) for p in np.unique(period)]
+    observed = _fast_metrics(y, a, groups0, frac)[metric] - _fast_metrics(y, b, groups0, frac)[metric]
+    diffs = []
+    for idx, groups in _resample(period, n_boot, seed):
+        diffs.append(_fast_metrics(y[idx], a[idx], groups, frac)[metric]
+                     - _fast_metrics(y[idx], b[idx], groups, frac)[metric])
+    diffs = np.asarray(diffs)
+    p = 2 * min((diffs <= 0).mean(), (diffs >= 0).mean())
+    return {"diff": float(observed), "lo": float(np.quantile(diffs, alpha / 2)),
+            "hi": float(np.quantile(diffs, 1 - alpha / 2)), "p_value": float(min(p, 1.0))}
