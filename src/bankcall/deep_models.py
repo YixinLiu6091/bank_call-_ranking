@@ -3,6 +3,7 @@
     uv run bankcall-deep tune                 # validation only: grid search + 3 seeds, resumable
     uv run bankcall-deep tune --quick         # smoke test: tiny grid, few epochs, A_base only
     uv run bankcall-deep test                 # once ALL selections exist: score test, compare
+    uv run bankcall-deep curves               # training curves of the selected configurations (validation only)
 
 Stage `tune` (never touches the test split)
   1. For each (model, feature set): train every grid configuration × {E1, E2} with seed 0;
@@ -317,11 +318,53 @@ def write_report(selected, seed_df, ens_df, paired, models, sets) -> None:
     (REPORTS / "deep_models.md").write_text("\n".join(L))
 
 
+# --------------------------------------------------------------------------- stage: curves
+
+def plot_curves(feature_set: str = "A_base") -> None:
+    """Training loss and validation monthly Precision@10% per epoch for the selected configuration
+    of each model (3 seeds), with the restored best epoch marked. Uses validation data only."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    curves = pd.read_csv(CURVES_CSV)
+    selected = _load_json(SELECTED_JSON)
+    seed_colors = ["#257de0", "#f47230", "#00b894"]
+    names = {"mlp": "MLP", "ft": "FT-Transformer"}
+    models = [m for m in MODELS if f"{m}__{feature_set}" in selected]
+    fig, axes = plt.subplots(2, len(models), figsize=(5.2 * len(models), 6.2), sharex="col", squeeze=False,
+                             gridspec_kw={"hspace": 0.3, "wspace": 0.25})
+    for j, model in enumerate(models):
+        cfg = selected[f"{model}__{feature_set}"]["label"]
+        c = curves[(curves.model == model) & (curves.feature_set == feature_set) & (curves.config == cfg)]
+        for seed, g in c.groupby("seed"):
+            col = seed_colors[int(seed) % 3]
+            best = int(g["best_epoch"].iloc[0])
+            axes[0, j].plot(g["epoch"], g["train_loss"], color=col, linewidth=2, label=f"seed {seed}")
+            axes[1, j].plot(g["epoch"], g["val_monthly_precision"] * 100, color=col, linewidth=2, marker="o", markersize=3)
+            b = g[g["epoch"] == best].iloc[0]
+            axes[1, j].plot(best, b["val_monthly_precision"] * 100, marker="o", markersize=9, markerfacecolor="none",
+                            markeredgecolor=col, markeredgewidth=2)
+        axes[0, j].set_title(f"{names[model]} — training loss", loc="left", fontsize=10)
+        axes[1, j].set_title(f"{names[model]} — validation monthly P@10% (%)", loc="left", fontsize=10)
+        axes[1, j].set_xlabel("epoch (circle = restored best epoch)")
+        axes[0, j].legend(frameon=False, fontsize=8)
+        for ax in axes[:, j]:
+            ax.spines[["top", "right"]].set_visible(False)
+            ax.grid(axis="y", color="#e6e6e6")
+            ax.set_axisbelow(True)
+    fig.suptitle(f"Training curves of the selected configurations ({feature_set})", x=0.02, ha="left", fontsize=11)
+    FIGURES.mkdir(parents=True, exist_ok=True)
+    fig.savefig(FIGURES / f"deep_curves_{feature_set}.png", dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
 # --------------------------------------------------------------------------- CLI
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Neural model experiments (two stages: tune, test).")
-    parser.add_argument("stage", choices=["tune", "test"])
+    parser.add_argument("stage", choices=["tune", "test", "curves"])
     parser.add_argument("--models", nargs="+", default=MODELS, choices=MODELS)
     parser.add_argument("--feature-sets", nargs="+", default=None)
     parser.add_argument("--quick", action="store_true", help="smoke test (tune only): tiny grid, 3 epochs, A_base")
@@ -332,6 +375,9 @@ def main(argv: list[str] | None = None) -> int:
     sets = args.feature_sets or (["A_base"] if args.quick else DEEP_SETS)
     if args.stage == "tune":
         tune(args.models, sets, args.quick, args.device, args.force or args.quick)
+    elif args.stage == "curves":
+        for fs in args.feature_sets or ["A_base", "A_no_month"]:
+            plot_curves(fs)
     else:
         if args.quick:
             raise SystemExit("--quick is only for the tune stage")

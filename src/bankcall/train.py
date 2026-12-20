@@ -82,7 +82,7 @@ def fit(model: nn.Module, train: Encoded, val: Encoded, val_period: np.ndarray, 
             loss = loss_fn(model(x_num[idx], x_cat[idx]), y[idx])
             loss.backward()
             opt.step()
-            total += float(loss) * len(idx)
+            total += loss.item() * len(idx)
         res = evaluate(val.y, predict(model, val, cfg.device), val_period)
         history.append({"epoch": epoch, "train_loss": total / len(y),
                         "val_monthly_precision": res["monthly_precision"], "val_ap": res["ap"],
