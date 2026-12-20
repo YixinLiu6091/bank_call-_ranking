@@ -4,6 +4,7 @@
     uv run bankcall-deep tune --quick         # smoke test: tiny grid, few epochs, A_base only
     uv run bankcall-deep test                 # once ALL selections exist: score test, compare
     uv run bankcall-deep curves               # training curves of the selected configurations (validation only)
+    uv run bankcall-deep rolling              # rolling-origin blocks with frozen configs and fixed epochs
 
 Stage `tune` (never touches the test split)
   1. For each (model, feature set): train every grid configuration × {E1, E2} with seed 0;
@@ -12,12 +13,24 @@ Stage `tune` (never touches the test split)
      Precision@10% = tied, tie-break validation AP).
   3. Retrain the selected configuration with seeds 1 and 2.
   4. Save weights (models/deep/), training curves, all validation results and the selection
-     (reports/results/deep_selected.json). Re-running skips finished (model, feature set) pairs.
+     (reports/results/deep_selected.json, committed to git = the frozen experiment).
+  Re-running: a pair is skipped only if its 3 seed weights and preprocessor exist *and* were
+  trained with the frozen configuration. In a fresh clone (selection committed, weights not),
+  the frozen configuration is retrained for the 3 seeds without re-running the grid; the frozen
+  result files are left untouched. `--force` re-runs the full grid and *replaces* that pair's rows.
+
+Stage `rolling` (robustness, RQ2): for each rolling-origin block, refit the preprocessor and each
+  seed of the frozen configuration on all months before the block, training for the *fixed* number
+  of epochs restored in the tuning run (no early stopping on the evaluated block), then average the
+  3 seeds' probabilities on the block.
 
 Stage `test` (run once, after tuning is complete for every requested pair)
   * per seed: test metrics -> mean ± SD over the 3 seeds
   * seed ensemble (mean of the 3 seeds' probabilities): metrics + bootstrap CIs, used for the
     paired comparisons with the baselines
+  * official run = all models x all neural feature sets with baseline predictions available, so
+    the primary family always has its 8 pre-specified tests; any partial run (subset of models or
+    feature sets) writes to reports/results/partial/ and never overwrites the official results
   * paired bootstrap comparisons with Holm-Bonferroni correction, in two families:
       primary     : neural model vs logistic regression / GBDT on the same feature set,
                     A_base and A_no_month, monthly Precision@10%
@@ -36,13 +49,13 @@ import numpy as np
 import pandas as pd
 import torch
 
-from bankcall.baselines import PRED_DIR, RESULTS, select
-from bankcall.data import SPLIT
+from bankcall.baselines import PRED_DIR, RESULTS, ROLLING_SETS, select
+from bankcall.data import SPLIT, rolling_folds
 from bankcall.metrics import bootstrap_ci, evaluate, holm_adjust, paired_bootstrap
 from bankcall.models import MLP, FTTransformer
 from bankcall.paths import FIGURES, REPORTS, ROOT
 from bankcall.preprocess import TabularPreprocessor, feature_columns, load_model_frame
-from bankcall.train import TrainConfig, fit, predict
+from bankcall.train import TrainConfig, fit, fit_fixed_epochs, predict
 
 MODEL_DIR = ROOT / "models" / "deep"
 SELECTED_JSON = RESULTS / "deep_selected.json"
@@ -94,9 +107,44 @@ def _load_json(path: Path) -> dict:
     return json.loads(path.read_text()) if path.exists() else {}
 
 
-def _append_csv(path: Path, rows: list[dict]) -> None:
-    df = pd.DataFrame(rows)
-    df.to_csv(path, mode="a", header=not path.exists(), index=False)
+def _replace_rows(path: Path, model: str, fs: str, rows: list[dict]) -> None:
+    """Write `rows` for (model, feature set), replacing any earlier rows of that pair (no duplicates)."""
+    new = pd.DataFrame(rows)
+    if path.exists():
+        old = pd.read_csv(path)
+        old = old[~((old["model"] == model) & (old["feature_set"] == fs))]
+        new = pd.concat([old, new], ignore_index=True)
+    new.to_csv(path, index=False)
+
+
+def _weights(key: str, seed: int, quick: bool = False) -> Path:
+    return MODEL_DIR / f"{key}__seed{seed}{'_quick' if quick else ''}.pt"
+
+
+def _meta(key: str) -> Path:
+    return MODEL_DIR / f"{key}_meta.json"
+
+
+def weights_complete(key: str, label_: str) -> bool:
+    """True if all seed weights + preprocessor exist and were trained with configuration `label_`."""
+    files = [_weights(key, s) for s in SEEDS] + [MODEL_DIR / f"{key}_preprocessor.json", _meta(key)]
+    return all(f.exists() for f in files) and _load_json(_meta(key)).get("label") == label_
+
+
+def _train_seed(model: str, params: dict, seed: int, pre, enc, parts, val_period, device, quick):
+    torch.manual_seed(seed)
+    net = build_model(model, params, len(pre.numeric), pre.cardinalities)
+    net, hist = fit(net, enc["train"], enc["val"], val_period, train_cfg(params, seed, device, quick))
+    res = evaluate(parts["val"]["target"].to_numpy(), predict(net, enc["val"], device), val_period)
+    return net, hist, res
+
+
+def _save(key: str, nets: dict, pre, params: dict, quick: bool) -> None:
+    for seed, net in nets.items():
+        torch.save(net.state_dict(), _weights(key, seed, quick))
+    if not quick:
+        pre.to_json(MODEL_DIR / f"{key}_preprocessor.json")
+        _meta(key).write_text(json.dumps({"label": label(params), "params": params}, indent=2))
 
 
 def prepare(fs: str, df: pd.DataFrame, macro_cols: list[str]):
@@ -121,15 +169,23 @@ def tune(models, sets, quick: bool, device: str, force: bool) -> None:
         for model in models:
             key = f"{model}__{fs}"
             if key in selected and not force:
-                print(f"skip {key} (already tuned; use --force to redo)")
+                frozen = selected[key]
+                if weights_complete(key, frozen["label"]):
+                    print(f"skip {key} (frozen selection and weights present; --force re-runs the grid)")
+                    continue
+                # fresh clone: selection is committed but weights are not -> retrain the frozen config
+                print(f"{key}: weights missing -> retraining the frozen configuration [{frozen['label']}] "
+                      f"for seeds {SEEDS} (no grid search; frozen result files unchanged)")
+                nets = {}
+                for seed in SEEDS:
+                    nets[seed], _, res = _train_seed(model, frozen["params"], seed, pre, enc, parts, val_period, device, quick)
+                    print(f"  seed {seed}: val mP@10 {res['monthly_precision']:.3f}")
+                _save(key, nets, pre, frozen["params"], quick)
                 continue
             candidates, val_rows, curve_rows = [], [], []
             configs = grid(model, quick)
             for i, params in enumerate(configs, 1):
-                torch.manual_seed(0)
-                net = build_model(model, params, len(pre.numeric), pre.cardinalities)
-                net, hist = fit(net, enc["train"], enc["val"], val_period, train_cfg(params, 0, device, quick))
-                res = evaluate(parts["val"]["target"].to_numpy(), predict(net, enc["val"], device), val_period)
+                net, hist, res = _train_seed(model, params, 0, pre, enc, parts, val_period, device, quick)
                 val_rows.append({"model": model, "feature_set": fs, "config": label(params), "seed": 0,
                                  "best_epoch": hist[-1]["best_epoch"], **res})
                 curve_rows += [{"model": model, "feature_set": fs, "config": label(params), "seed": 0, **h} for h in hist]
@@ -137,20 +193,14 @@ def tune(models, sets, quick: bool, device: str, force: bool) -> None:
                 print(f"{key:22s} [{i:2d}/{len(configs)}] {label(params):60s} val mP@10 {res['monthly_precision']:.3f} "
                       f"AP {res['ap']:.3f} (epoch {hist[-1]['best_epoch']}, {time.time() - t0:.0f}s)")
             res0, params, net0 = select(candidates)
-            seed_results = {0: res0}
-            nets = {0: net0}
+            seed_results, nets = {0: res0}, {0: net0}
             for seed in SEEDS[1:]:
-                torch.manual_seed(seed)
-                net = build_model(model, params, len(pre.numeric), pre.cardinalities)
-                net, hist = fit(net, enc["train"], enc["val"], val_period, train_cfg(params, seed, device, quick))
-                seed_results[seed] = evaluate(parts["val"]["target"].to_numpy(), predict(net, enc["val"], device), val_period)
+                nets[seed], hist, seed_results[seed] = _train_seed(model, params, seed, pre, enc, parts, val_period,
+                                                                   device, quick)
                 val_rows.append({"model": model, "feature_set": fs, "config": label(params), "seed": seed,
                                  "best_epoch": hist[-1]["best_epoch"], **seed_results[seed]})
                 curve_rows += [{"model": model, "feature_set": fs, "config": label(params), "seed": seed, **h} for h in hist]
-                nets[seed] = net
-            for seed, net in nets.items():
-                torch.save(net.state_dict(), MODEL_DIR / f"{key}__seed{seed}{'_quick' if quick else ''}.pt")
-            pre.to_json(MODEL_DIR / f"{key}_preprocessor.json")
+            _save(key, nets, pre, params, quick)
             mp = [seed_results[s]["monthly_precision"] for s in SEEDS]
             ap = [seed_results[s]["ap"] for s in SEEDS]
             selected[key] = {"model": model, "feature_set": fs, "params": params, "label": label(params),
@@ -158,8 +208,8 @@ def tune(models, sets, quick: bool, device: str, force: bool) -> None:
                              "val_monthly_precision_mean": float(np.mean(mp)), "val_monthly_precision_sd": float(np.std(mp, ddof=1)),
                              "val_ap_mean": float(np.mean(ap)), "val_ap_sd": float(np.std(ap, ddof=1))}
             if not quick:
-                _append_csv(VAL_CSV, val_rows)
-                _append_csv(CURVES_CSV, curve_rows)
+                _replace_rows(VAL_CSV, model, fs, val_rows)
+                _replace_rows(CURVES_CSV, model, fs, curve_rows)
             selected_path.write_text(json.dumps(selected, indent=2))
             print(f"==> {key}: selected [{label(params)}]  val mP@10 {np.mean(mp):.3f} ± {np.std(mp, ddof=1):.3f} over 3 seeds")
 
@@ -180,6 +230,20 @@ def test(models, sets, device: str) -> None:
     missing = [f"{m}__{fs}" for fs in sets for m in models if f"{m}__{fs}" not in selected]
     if missing:
         raise SystemExit(f"tuning not finished for {missing}; run `uv run bankcall-deep tune` first")
+    no_weights = [f"{m}__{fs}" for fs in sets for m in models
+                  if not weights_complete(f"{m}__{fs}", selected[f"{m}__{fs}"]["label"])]
+    if no_weights:
+        raise SystemExit(f"weights missing or not from the frozen configuration for {no_weights}; "
+                         "run `uv run bankcall-deep tune` (it retrains the frozen configurations)")
+    base_missing = [f"{b}__{fs}" for fs in sets for b in ("logreg", "gbdt")
+                    if not (PRED_DIR / f"{b}__{fs}.parquet").exists()]
+    official = sorted(models) == sorted(MODELS) and sorted(sets) == sorted(DEEP_SETS) and not base_missing
+    out_dir, rep_dir = (RESULTS, REPORTS) if official else (RESULTS / "partial", REPORTS / "partial")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rep_dir.mkdir(parents=True, exist_ok=True)
+    if not official:
+        print(f"PARTIAL run (models={models}, sets={sets}, missing baseline predictions={base_missing}): "
+              f"results go to {out_dir}, official results are not touched")
     df, macro_cols = load_model_frame()
     seed_rows, ens_rows, scores = [], [], {}
     for fs in sets:
@@ -192,7 +256,7 @@ def test(models, sets, device: str) -> None:
             probs = []
             for seed in SEEDS:
                 net = build_model(model, params, len(pre.numeric), pre.cardinalities)
-                net.load_state_dict(torch.load(MODEL_DIR / f"{key}__seed{seed}.pt", map_location=device))
+                net.load_state_dict(torch.load(_weights(key, seed), map_location=device))
                 net.to(device)
                 p = predict(net, enc["test"], device)
                 probs.append(p)
@@ -202,8 +266,9 @@ def test(models, sets, device: str) -> None:
             ci = bootstrap_ci(y, ens, period, n_boot=N_BOOT_CI)
             ens_rows.append({"model": model, "feature_set": fs, "selected": selected[key]["label"], **evaluate(y, ens, period),
                              **{f"{m}_lo": v[0] for m, v in ci.items()}, **{f"{m}_hi": v[1] for m, v in ci.items()}})
-            pd.DataFrame({"row_id": row_ids, "period": period, "split": "test", "score": ens}).to_parquet(
-                PRED_DIR / f"{key}.parquet", index=False)
+            if official:
+                pd.DataFrame({"row_id": row_ids, "period": period, "split": "test", "score": ens}).to_parquet(
+                    PRED_DIR / f"{key}.parquet", index=False)
             print(f"{key:22s} test mP@10 (ensemble) {ens_rows[-1]['monthly_precision']:.3f}")
         for base in ("logreg", "gbdt"):
             s = _baseline_scores(base, fs, row_ids)
@@ -227,17 +292,21 @@ def test(models, sets, device: str) -> None:
                 rows.append({"family": "primary" if primary else "exploratory", "feature_set": fs, "a": a, "b": b,
                              "metric": metric, **r})
     paired = pd.DataFrame(rows)
+    n_primary = int((paired["family"] == "primary").sum())
+    if official and n_primary != 8:
+        raise SystemExit(f"official run must contain the 8 pre-specified primary tests, found {n_primary}")
     paired["p_holm"] = np.nan
     for fam, g in paired.groupby("family"):
         paired.loc[g.index, "p_holm"] = holm_adjust(g["p_value"])
 
     seed_df, ens_df = pd.DataFrame(seed_rows), pd.DataFrame(ens_rows)
-    seed_df.to_csv(RESULTS / "deep_test_seeds.csv", index=False)
-    ens_df.to_csv(RESULTS / "deep_test.csv", index=False)
-    paired.to_csv(RESULTS / "deep_paired.csv", index=False)
-    write_report(selected, seed_df, ens_df, paired, models, sets)
-    plot_test(ens_df, sets)
-    print("Wrote reports/deep_models.md")
+    seed_df.to_csv(out_dir / "deep_test_seeds.csv", index=False)
+    ens_df.to_csv(out_dir / "deep_test.csv", index=False)
+    paired.to_csv(out_dir / "deep_paired.csv", index=False)
+    write_report(selected, seed_df, ens_df, paired, models, sets, rep_dir)
+    if official:
+        plot_test(ens_df, sets)
+    print(f"Wrote {rep_dir / 'deep_models.md'}")
 
 
 def plot_test(ens_df: pd.DataFrame, sets: list[str]) -> None:
@@ -287,7 +356,7 @@ def plot_test(ens_df: pd.DataFrame, sets: list[str]) -> None:
     plt.close(fig)
 
 
-def write_report(selected, seed_df, ens_df, paired, models, sets) -> None:
+def write_report(selected, seed_df, ens_df, paired, models, sets, rep_dir: Path = REPORTS) -> None:
     L = ["# Neural models (Steps 7-8)", "",
          "Generated by `uv run bankcall-deep test`. Protocol: `docs/experiment_protocol.md`.", "",
          "## Selected configurations (validation only)", "",
@@ -315,7 +384,82 @@ def write_report(selected, seed_df, ens_df, paired, models, sets) -> None:
             L.append(f"| {r.feature_set} | {r.a} | {r.b} | {r.metric} | {r['diff'] * 100:+.1f} pp | "
                      f"[{r.lo * 100:+.1f}, {r.hi * 100:+.1f}] | {r.p_value:.3f} | {r.p_holm:.3f} |")
     L.append("")
-    (REPORTS / "deep_models.md").write_text("\n".join(L))
+    (rep_dir / "deep_models.md").write_text("\n".join(L))
+
+
+# --------------------------------------------------------------------------- stage: rolling
+
+def frozen_best_epochs(key: str, label_: str) -> dict[int, int]:
+    """Restored best epoch of each seed of the frozen configuration (from the tuning curves)."""
+    c = pd.read_csv(CURVES_CSV)
+    c = c[(c["model"] + "__" + c["feature_set"] == key) & (c["config"] == label_)]
+    out = {int(seed): int(g["best_epoch"].iloc[0]) for seed, g in c.groupby("seed")}
+    if sorted(out) != list(SEEDS):
+        raise SystemExit(f"best epochs for {key} not found for all seeds in {CURVES_CSV}")
+    return out
+
+
+def rolling(models, sets, device: str) -> None:
+    selected = _load_json(SELECTED_JSON)
+    df, macro_cols = load_model_frame()
+    rows, t0 = [], time.time()
+    for fs in sets:
+        num, cat = feature_columns(fs, macro_cols)
+        for block, tr, ev in rolling_folds(df["period"]):
+            train, evald = df[tr].assign(split="train"), df[ev]
+            pre = TabularPreprocessor(num, cat).fit(train)
+            enc_tr, enc_ev = pre.transform(train), pre.transform(evald)
+            y, period = evald["target"].to_numpy(), evald["period"].to_numpy()
+            oos = block.split("..")[0] > SPLIT["val"][1]
+            for model in models:
+                key = f"{model}__{fs}"
+                params = selected[key]["params"]
+                epochs = frozen_best_epochs(key, selected[key]["label"])
+                probs, seed_mp = [], []
+                for seed in SEEDS:
+                    torch.manual_seed(seed)
+                    net = build_model(model, params, len(pre.numeric), pre.cardinalities)
+                    net = fit_fixed_epochs(net, enc_tr, train_cfg(params, seed, device, False), epochs[seed])
+                    p = predict(net, enc_ev, device)
+                    probs.append(p)
+                    seed_mp.append(evaluate(y, p, period)["monthly_precision"])
+                res = evaluate(y, np.mean(probs, axis=0), period)
+                rows.append({"model": model, "feature_set": fs, "block": block, "out_of_sample": oos,
+                             "seed_monthly_precision_mean": float(np.mean(seed_mp)),
+                             "seed_monthly_precision_sd": float(np.std(seed_mp, ddof=1)), **res})
+                print(f"{key:22s} {block}  ensemble mP@10 {res['monthly_precision']:.3f} lift {res['monthly_lift']:.2f} "
+                      f"({time.time() - t0:.0f}s)")
+    roll = pd.DataFrame(rows)
+    roll.to_csv(RESULTS / "deep_rolling.csv", index=False)
+    write_rolling_report(roll)
+    print("Wrote reports/deep_rolling.md")
+
+
+def write_rolling_report(roll: pd.DataFrame) -> None:
+    base = pd.read_csv(RESULTS / "baselines_rolling.csv") if (RESULTS / "baselines_rolling.csv").exists() else None
+    allr = pd.concat([base, roll], ignore_index=True) if base is not None else roll
+    blocks = list(dict.fromkeys(allr["block"]))
+    br = allr.groupby("block")["base_rate"].first()
+    oos = allr.groupby("block")["out_of_sample"].first()
+    L = ["# Rolling-origin robustness, all models", "",
+         "Generated by `uv run bankcall-deep rolling` (neural) and `uv run bankcall-baselines` (baselines). "
+         "Each block: preprocessing and models refitted on all earlier months; hyper-parameters frozen from the "
+         "primary validation split. Neural models train for the *fixed* number of epochs restored in tuning "
+         "(per seed) and the 3 seeds' probabilities are averaged; the evaluated block is never used for early "
+         "stopping. Cells: monthly Precision@10% (monthly lift). *dev* blocks lie inside the validation period "
+         "(development diagnostics); only *OOS* blocks are out-of-sample.", "",
+         "| model | feature set | " + " | ".join(f"{b} ({br[b]:.0%}, {'OOS' if oos[b] else 'dev'})" for b in blocks)
+         + " | mean lift, OOS blocks |", "|---|---|" + "---:|" * (len(blocks) + 1)]
+    for fs in list(dict.fromkeys(allr["feature_set"])):
+        for model in ("logreg", "gbdt", "mlp", "ft"):
+            g = allr[(allr.model == model) & (allr.feature_set == fs)].set_index("block").reindex(blocks)
+            if g["monthly_precision"].isna().all():
+                continue
+            cells = [f"{p:.1%} ({l:.2f})" for p, l in zip(g["monthly_precision"], g["monthly_lift"])]
+            L.append(f"| {model} | {fs} | " + " | ".join(cells)
+                     + f" | {g.loc[g['out_of_sample'].astype(bool), 'monthly_lift'].mean():.2f} |")
+    L.append("")
+    (REPORTS / "deep_rolling.md").write_text("\n".join(L))
 
 
 # --------------------------------------------------------------------------- stage: curves
@@ -364,7 +508,7 @@ def plot_curves(feature_set: str = "A_base") -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Neural model experiments (two stages: tune, test).")
-    parser.add_argument("stage", choices=["tune", "test", "curves"])
+    parser.add_argument("stage", choices=["tune", "test", "curves", "rolling"])
     parser.add_argument("--models", nargs="+", default=MODELS, choices=MODELS)
     parser.add_argument("--feature-sets", nargs="+", default=None)
     parser.add_argument("--quick", action="store_true", help="smoke test (tune only): tiny grid, 3 epochs, A_base")
@@ -375,6 +519,8 @@ def main(argv: list[str] | None = None) -> int:
     sets = args.feature_sets or (["A_base"] if args.quick else DEEP_SETS)
     if args.stage == "tune":
         tune(args.models, sets, args.quick, args.device, args.force or args.quick)
+    elif args.stage == "rolling":
+        rolling(args.models, args.feature_sets or [s for s in ROLLING_SETS if s in DEEP_SETS], args.device)
     elif args.stage == "curves":
         for fs in args.feature_sets or ["A_base", "A_no_month"]:
             plot_curves(fs)

@@ -105,4 +105,17 @@ E1 = unweighted loss, E2 = positive class weighted by n_neg / n_pos of the train
    - *Smoke test.* To check the pipeline, a 3-epoch run with 2 configurations on A_base was pushed
      through both stages, including the test stage, in a temporary directory. Those numbers are
      discarded and were not used for any decision.
+4. **2026-12-19, after the neural test evaluation (commit `cc1b327`), following a code review.**
+   No configuration, test result or selection is changed.
+   - *Rolling origin for neural models (RQ2).* The frozen configurations are refitted on each
+     rolling block's history for a **fixed number of epochs** — the restored best epoch of each seed
+     in the tuning run — and the 3 seeds' probabilities are averaged. Early stopping on the evaluated
+     block would leak information and is not used. Blocks and feature sets are the same as for the
+     baselines (A_base, A_no_month, C_uci_macro, D_macro_only).
+   - *Official vs partial test runs.* The test stage writes official results only when all models,
+     all five neural feature sets and all baseline predictions are present, and checks that the
+     primary family contains its 8 pre-specified tests; partial runs go to `reports/results/partial/`.
+   - *Reproducibility.* Weights are not in git. In a fresh clone, the tune stage retrains the
+     *frozen* configurations (3 seeds) instead of skipping or re-running the grid; a pair is skipped
+     only if weights, preprocessor and a provenance file matching the frozen configuration exist.
 

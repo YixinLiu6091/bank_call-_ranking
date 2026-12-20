@@ -101,3 +101,30 @@ def fit(model: nn.Module, train: Encoded, val: Encoded, val_period: np.ndarray, 
     for h in history:
         h["best_epoch"] = best_epoch
     return model, history
+
+
+def fit_fixed_epochs(model: nn.Module, train: Encoded, cfg: TrainConfig, epochs: int) -> nn.Module:
+    """Train for a fixed number of epochs with no validation data at all.
+
+    Used by the rolling-origin evaluation: the number of epochs comes from the frozen tuning run
+    (the restored best epoch on the primary validation split), so the block being evaluated is
+    never used to decide when to stop.
+    """
+    set_seed(cfg.seed)
+    model = model.to(cfg.device)
+    x_num, x_cat = _tensors(train, cfg.device)
+    y = torch.as_tensor(train.y, dtype=torch.float32, device=cfg.device)
+    n_pos = float(train.y.sum())
+    pos_weight = torch.tensor((len(train.y) - n_pos) / n_pos, device=cfg.device) if cfg.loss == "E2" else None
+    loss_fn = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
+    opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
+    gen = torch.Generator().manual_seed(cfg.seed)
+    for _ in range(epochs):
+        model.train()
+        perm = torch.randperm(len(y), generator=gen).to(cfg.device)
+        for i in range(0, len(y), cfg.batch_size):
+            idx = perm[i:i + cfg.batch_size]
+            opt.zero_grad(set_to_none=True)
+            loss_fn(model(x_num[idx], x_cat[idx]), y[idx]).backward()
+            opt.step()
+    return model

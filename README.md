@@ -19,6 +19,7 @@ uv run bankcall-preprocess # Step 3b features -> data/processed/features/ + repo
 uv run bankcall-baselines  # Steps 5-6 random / logistic regression / GBDT -> reports/baselines.md
 uv run bankcall-deep tune  # Steps 7-8 MLP + FT-Transformer, validation only (long; resumable)
 uv run bankcall-deep test  # Steps 7-8 score test once, paired tests vs baselines -> reports/deep_models.md
+uv run bankcall-deep rolling # rolling-origin robustness for the neural models -> reports/deep_rolling.md
 uv run bankcall-deep curves  # training curves of the selected configurations
 uv run pytest              # tests
 ```

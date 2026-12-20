@@ -12,7 +12,7 @@ data/external/*
 !data/**/.gitkeep
 
 # Model artifacts
-models/
+/models/
 *.pt
 *.ckpt
 

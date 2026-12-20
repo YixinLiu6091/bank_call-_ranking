@@ -56,11 +56,23 @@ C_uci_macro, D_macro_only.
 uv run bankcall-deep tune --quick     # ~1 min smoke test (A_base, 2 configs, 3 epochs)
 uv run bankcall-deep tune             # full search, validation only; resumable
 uv run bankcall-deep test             # once tuning is complete: test scores + paired tests
+uv run bankcall-deep rolling          # rolling-origin blocks with the frozen configurations
+uv run bankcall-deep curves           # training-curve figures (validation only)
 ```
 
-- `tune` saves after every (model, feature set), so it can be interrupted and restarted; finished
-  pairs are skipped (`--force` re-tunes). It can also be run in parts, e.g.
-  `uv run bankcall-deep tune --models mlp` or `--feature-sets A_base A_no_month`.
+- `tune` saves after every (model, feature set), so it can be interrupted and restarted. A pair is
+  skipped only if its three seed weights, its preprocessor and a provenance file (`*_meta.json`)
+  matching the frozen configuration exist. `--force` re-runs the grid and *replaces* that pair's rows
+  in the result files. It can also be run in parts, e.g. `--models mlp` or `--feature-sets A_base`.
+- **Fresh clone.** `reports/results/deep_selected.json` (the frozen selection) is in git, the weights are
+  not. `uv run bankcall-deep tune` then retrains each frozen configuration for the three seeds — no
+  grid search, frozen result files untouched — after which `test` and `rolling` can be run. Retrained
+  networks are not bit-identical to the original run (see Reproducibility).
+- `test` writes the official results only for the complete design (both models × five feature sets,
+  baseline predictions present, 8 primary tests); any partial run writes to `reports/results/partial/`.
+- `rolling` refits each frozen configuration on every rolling block's history for the fixed number of
+  epochs restored in tuning (per seed) and averages the three seeds; the evaluated block is never used
+  for early stopping.
 - Rough cost on a 2-core cloud CPU: MLP ≈ 0.8 s/epoch, FT-Transformer 2–9 s/epoch depending on size,
   i.e. about 4 hours for the full search; a recent laptop is several times faster.
 - `test` refuses to run until every requested pair has been tuned, so test results cannot influence
