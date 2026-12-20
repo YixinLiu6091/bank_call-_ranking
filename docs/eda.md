@@ -35,7 +35,7 @@ months are almost balanced. Consequences:
   tested rather than assumed: **E1 standard BCE vs E2 positive-class-weighted BCE**
   (`pos_weight` in `BCEWithLogitsLoss`, class weights in logistic regression / GBDT), chosen on
   validation Precision@10%. No resampling;
-- evaluation uses ranking metrics (Precision@10%, Lift@10%, PR-AUC), always next to the
+- evaluation uses ranking metrics (Precision@10%, Lift@10%, average precision (AP)), always next to the
   random-ranking baseline (= the base rate of the evaluated period);
 - predicted probabilities learned at a 6.7% base rate will be badly calibrated for 52% months;
   this does not affect ranking, but probabilities should not be presented as calibrated.
@@ -160,7 +160,7 @@ observable here).
 | 3b preprocessing | pdays → flag + days; keep `unknown` levels; handle rare levels; keep duplicates (+ sensitivity check); fit encoders/scalers on training data only |
 | 4 features | age raw (+ `age_group` bins for logistic regression); feature sets A (with/without `month`), B (lag 1–3), C, and D (macro only, no customer data) |
 | 5 split | keep the chronological split as primary; add rolling-origin evaluation because the base rate changes so much between periods |
-| 6–8 training | E1 standard vs E2 positive-class-weighted loss, chosen on validation; early stopping on validation Precision@10% / PR-AUC, never on the test set |
-| 9 evaluation | global and **monthly** Precision@10% / Lift@10% (top 10% within each month) and PR-AUC, each next to the random baseline of the same period (`bankcall.metrics`); no accuracy; no claims about calibrated probabilities |
+| 6–8 training | E1 standard vs E2 positive-class-weighted loss, chosen on validation; early stopping on validation Precision@10% / AP, never on the test set |
+| 9 evaluation | global and **monthly** Precision@10% / Lift@10% (top 10% within each month) and average precision (AP), each next to the random baseline of the same period (`bankcall.metrics`); no accuracy; no claims about calibrated probabilities |
 | sequence models | an LSTM on macro history is **not** part of the core plan: 26 distinct months and no client IDs give it too little to learn; FT-Transformer is completed first |
 | report | the subscription-rate rise must not be interpreted as a causal effect of the economy |

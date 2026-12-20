@@ -144,4 +144,4 @@ Research questions:
 
 - Arik, S. Ö., & Pfister, T. (2021). TabNet: Attentive interpretable tabular learning. *AAAI*. arXiv:1908.07442.
 - Borisov, V., et al. (2022). Deep neural networks and tabular data: A survey. *IEEE TNNLS*.
-- Davis, J., & Goadrich, M. (2006). The relationship between Precision-Recall and ROC curves. *ICML* — supports PR-AUC for imbalanced data.
+- Davis, J., & Goadrich, M. (2006). The relationship between Precision-Recall and ROC curves. *ICML* — supports precision-recall based evaluation (here: average precision) for imbalanced data.

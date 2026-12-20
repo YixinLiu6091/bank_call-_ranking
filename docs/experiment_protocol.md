@@ -37,7 +37,9 @@ the `_agebins` variant of each set that contains `age`.
 | MLP (Step 7) | PyTorch, categorical embeddings | x_num + x_cat | embedding dim ∈ {8, 16}; hidden ∈ {(128, 128), (256, 128)}; dropout ∈ {0.1, 0.3}; AdamW lr 1e-3, weight decay ∈ {1e-5, 1e-4}; ≤ 50 epochs, early stopping (patience 5) on the selection metric |
 | FT-Transformer (Step 7) | PyTorch (Gorishniy et al., 2021) | x_num + x_cat | d_token ∈ {32, 64}; blocks ∈ {2, 3}; 4 heads; attention dropout ∈ {0.1, 0.2}; AdamW lr ∈ {1e-4, 3e-4}, weight decay 1e-5; ≤ 50 epochs, early stopping (patience 5) |
 
-Neural models are trained with 3 seeds; the mean (and spread) is reported.
+Neural models: batch size 512, BCEWithLogitsLoss; hyper-parameters are searched with seed 0 and the
+selected configuration is retrained with seeds 1 and 2 (see change 3). Feature sets for the neural
+models: A_base, A_no_month, B_lag1, C_uci_macro, D_macro_only.
 
 **Loss / class weighting** is a factor in every model, not an assumption:
 E1 = unweighted loss, E2 = positive class weighted by n_neg / n_pos of the training data
@@ -60,8 +62,13 @@ E1 = unweighted loss, E2 = positive class weighted by n_neg / n_pos of the train
   reported as *development-period diagnostics*, because the hyper-parameters were selected on that
   period; only the three 2010 blocks are true out-of-sample evaluations.
 - Accuracy and calibrated probabilities are not reported.
-- **Primary comparison (RQ1):** models on A_base / A_no_month. **RQ2:** rolling-origin blocks.
-  **RQ3:** A vs B vs C vs D.
+- **Primary comparison (RQ1):** neural model (MLP, FT-Transformer) vs logistic regression and vs GBDT
+  on the *same* feature set, for A_base and A_no_month, on test monthly Precision@10% — 8 paired
+  tests, Holm–Bonferroni corrected as one family. Neural test scores = mean of the 3 seeds'
+  probabilities (per-seed mean ± SD also reported).
+- **Exploratory:** all other comparisons (global metric, other feature sets, MLP vs FT-Transformer,
+  feature-set comparisons) — Holm–Bonferroni within the exploratory family; interpreted as
+  suggestive. **RQ2:** rolling-origin blocks. **RQ3:** A vs B vs C vs D.
 
 ## Changes
 
@@ -88,3 +95,14 @@ E1 = unweighted loss, E2 = positive class weighted by n_neg / n_pos of the train
    - *Reporting.* Paired bootstrap tests added; bootstrap resamples raised to 1,000 (CIs) / 2,000
      (paired tests); rolling blocks inside the validation period labelled as development diagnostics;
      "PR-AUC" renamed to average precision (AP) to match the computation.
+3. **2026-12-19, before any full neural-model tuning** (after an external review of Step 6).
+   - *Compute budget.* Training every neural configuration with 3 seeds on every feature set would
+     mean more than 1,300 runs on a laptop CPU. The grid is now searched with seed 0 only, and the
+     selected configuration is retrained with seeds 1 and 2; neural models use five feature sets
+     (B_lag2 and B_lag3 dropped). Grids, loss factor, early-stopping rule and selection rule are unchanged.
+   - *Multiple comparisons.* Holm–Bonferroni correction with an explicit primary family (8 tests,
+     defined above) and an exploratory family; the 24 baseline comparisons are exploratory.
+   - *Smoke test.* To check the pipeline, a 3-epoch run with 2 configurations on A_base was pushed
+     through both stages, including the test stage, in a temporary directory. Those numbers are
+     discarded and were not used for any decision.
+

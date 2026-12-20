@@ -21,6 +21,7 @@ bankcall-check = "bankcall.check_data:main"
 bankcall-eda = "bankcall.eda:main"
 bankcall-preprocess = "bankcall.preprocess:main"
 bankcall-baselines = "bankcall.baselines:main"
+bankcall-deep = "bankcall.deep_models:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

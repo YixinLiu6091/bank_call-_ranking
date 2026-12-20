@@ -101,7 +101,7 @@ changed the economic regime). Consequences for the design:
   lifts will look small compared with Moro et al.; that is a property of the split, not a
   failure of the model.
 - Calibrated probabilities from training will be far too low on the test months. Ranking
-  metrics (Precision@k, Lift, PR-AUC) are unaffected by a constant shift, which is another
+  metrics (Precision@k, Lift, average precision) are unaffected by a constant shift, which is another
   reason to evaluate as a ranking problem.
 - The economic columns vary almost only between months (four take a single value per month;
   the daily `euribor3m` varies within months, but that is <0.1% of its variance), so a model can

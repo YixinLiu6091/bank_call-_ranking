@@ -86,3 +86,12 @@ def test_fast_bootstrap_metrics_match_evaluate():
     fast, full = _fast_metrics(y, s, groups, 0.1), evaluate(y, s, period)
     for m in ("monthly_precision", "global_precision", "ap"):
         assert fast[m] == pytest.approx(full[m])
+
+
+def test_holm_adjust():
+    from bankcall.metrics import holm_adjust
+
+    adj = holm_adjust([0.01, 0.04, 0.03, 0.2])
+    # sorted p: 0.01*4=0.04, 0.03*3=0.09, 0.04*2=0.08 -> monotone 0.09, 0.2*1=0.2
+    assert np.allclose(adj, [0.04, 0.09, 0.09, 0.2])
+    assert np.all(adj >= np.array([0.01, 0.04, 0.03, 0.2]))

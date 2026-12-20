@@ -49,3 +49,10 @@ def test_selection_treats_near_ties_as_ties_and_uses_ap():
 
 def test_gbdt_grid_tunes_number_of_rounds():
     assert {c.p["max_iter"] for c in configs("gbdt")} == {100, 200, 300}
+
+
+def test_deep_grids_match_the_protocol():
+    from bankcall.deep_models import grid
+
+    assert len(grid("mlp", quick=False)) == 32 and len(grid("ft", quick=False)) == 32
+    assert {p["loss"] for p in grid("ft", quick=False)} == {"E1", "E2"}

@@ -36,7 +36,7 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 
 from bankcall.data import SPLIT, rolling_folds
-from bankcall.metrics import bootstrap_ci, evaluate, n_top, paired_bootstrap
+from bankcall.metrics import bootstrap_ci, evaluate, holm_adjust, n_top, paired_bootstrap
 from bankcall.paths import FIGURES, PROCESSED, REPORTS
 from bankcall.preprocess import Encoded, TabularPreprocessor, feature_columns, feature_set_names, load_model_frame
 
@@ -230,6 +230,8 @@ def main(argv: list[str] | None = None) -> int:
     test_df.to_csv(RESULTS / "baselines_test.csv", index=False)
     roll_df.to_csv(RESULTS / "baselines_rolling.csv", index=False)
     paired_df = pd.DataFrame(paired_rows)
+    # all baseline comparisons form one exploratory family -> Holm-Bonferroni over all of them
+    paired_df["p_holm"] = holm_adjust(paired_df["p_value"]) if len(paired_df) else []
     paired_df.to_csv(RESULTS / "baselines_paired.csv", index=False)
     plot_test(test_df, rand_test)
     write_report(val_df, test_df, roll_df, paired_df, rand_val, rand_test, args.quick)
@@ -303,10 +305,12 @@ def write_report(val_df, test_df, roll_df, paired_df, rand_val, rand_test, quick
 
     L += ["", "## Paired bootstrap comparisons on test", "",
           "Difference A − B on the *same* resampled calls (2,000 resamples). If the 95% interval contains 0, "
-          "the data do not show a difference between the two.", "",
-          "| A | B | metric | A − B | 95% CI | p |", "|---|---|---|---:|---|---:|"]
+          "the data do not show a difference between the two. All baseline comparisons are *exploratory*; "
+          "`p (Holm)` applies the Holm–Bonferroni correction over all of them.", "",
+          "| A | B | metric | A − B | 95% CI | p | p (Holm) |", "|---|---|---|---:|---|---:|---:|"]
     for _, r in paired_df.iterrows():
-        L.append(f"| {r.a} | {r.b} | {r.metric} | {r['diff'] * 100:+.1f} pp | [{r.lo * 100:+.1f}, {r.hi * 100:+.1f}] | {r.p_value:.3f} |")
+        L.append(f"| {r.a} | {r.b} | {r.metric} | {r['diff'] * 100:+.1f} pp | [{r.lo * 100:+.1f}, {r.hi * 100:+.1f}] "
+                 f"| {r.p_value:.3f} | {r.p_holm:.3f} |")
 
     L += ["", "## E1 (unweighted) vs E2 (positive-class weighted) on validation", "",
           "Best validation monthly P@10% for each loss (over the hyper-parameter grid).", "",

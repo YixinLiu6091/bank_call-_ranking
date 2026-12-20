@@ -153,3 +153,16 @@ def paired_bootstrap(y, score_a, score_b, period, metric: str = "monthly_precisi
     p = 2 * min((diffs <= 0).mean(), (diffs >= 0).mean())
     return {"diff": float(observed), "lo": float(np.quantile(diffs, alpha / 2)),
             "hi": float(np.quantile(diffs, 1 - alpha / 2)), "p_value": float(min(p, 1.0))}
+
+
+def holm_adjust(p_values) -> np.ndarray:
+    """Holm-Bonferroni adjusted p-values (controls the family-wise error rate)."""
+    p = np.asarray(p_values, dtype=float)
+    m = len(p)
+    order = np.argsort(p)
+    adjusted = np.empty(m)
+    running = 0.0
+    for rank, i in enumerate(order):
+        running = max(running, min(1.0, (m - rank) * p[i]))
+        adjusted[i] = running
+    return adjusted

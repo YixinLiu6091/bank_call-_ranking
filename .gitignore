@@ -20,3 +20,6 @@ models/
 .DS_Store
 .vscode/
 .idea/
+
+# smoke-test artifacts
+reports/results/*_quick.json
