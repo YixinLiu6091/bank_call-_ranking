@@ -42,18 +42,69 @@ Share of all 2010 subscribers reached and precision at selected monthly budgets:
 
 | feature set | model | 5% | 10% | 20% | 30% | 50% |
 |---|---|---:|---:|---:|---:|---:|
-| A_base | logistic regression | 8% (81%) | 15% (76%) | 30% (77%) | 45% (77%) | 66% (69%) |
-| A_base | GBDT | 8% (79%) | 15% (77%) | 29% (74%) | 42% (72%) | 62% (65%) |
-| A_base | MLP | 8% (78%) | 16% (81%) | 30% (79%) | 44% (76%) | 67% (70%) |
-| A_base | FT-Transformer | 7% (74%) | 16% (79%) | 30% (77%) | 44% (76%) | 65% (68%) |
-| – | perfect ranking | 10% (100%) | 20% (100%) | 39% (100%) | 58% (100%) | 94% (98%) |
-| A_no_month | logistic regression | 8% (82%) | 16% (79%) | 29% (76%) | 44% (76%) | 64% (67%) |
-| A_no_month | GBDT | 7% (73%) | 14% (69%) | 27% (70%) | 40% (69%) | 61% (64%) |
-| A_no_month | MLP | 8% (81%) | 16% (81%) | 30% (79%) | 44% (76%) | 64% (67%) |
-| A_no_month | FT-Transformer | 7% (74%) | 14% (73%) | 28% (73%) | 44% (75%) | 65% (68%) |
-| – | perfect ranking | 10% (100%) | 20% (100%) | 39% (100%) | 58% (100%) | 94% (98%) |
+| – | random calling | 5.2% (52%) | 10.3% (52%) | 20.2% (52%) | 30.2% (52%) | 50.1% (52%) |
+| A_base | logistic regression | 8.2% (81%) | 14.9% (76%) | 29.7% (77%) | 44.6% (77%) | 66.1% (69%) |
+| A_base | GBDT | 8.0% (79%) | 15.1% (77%) | 28.6% (74%) | 41.7% (72%) | 62.2% (65%) |
+| A_base | MLP | 7.8% (78%) | 15.8% (81%) | 30.5% (79%) | 44.1% (76%) | 67.0% (70%) |
+| A_base | FT-Transformer | 7.5% (74%) | 15.6% (79%) | 29.9% (77%) | 43.8% (76%) | 65.2% (68%) |
+| – | perfect ranking | 10.1% (100%) | 19.7% (100%) | 38.7% (100%) | 58.0% (100%) | 93.8% (98%) |
+| – | random calling | 5.2% (52%) | 10.3% (52%) | 20.2% (52%) | 30.2% (52%) | 50.1% (52%) |
+| A_no_month | logistic regression | 8.3% (82%) | 15.6% (79%) | 29.4% (76%) | 44.3% (76%) | 64.5% (67%) |
+| A_no_month | GBDT | 7.4% (73%) | 13.5% (69%) | 26.9% (70%) | 39.8% (69%) | 61.4% (64%) |
+| A_no_month | MLP | 8.1% (81%) | 15.9% (81%) | 30.4% (79%) | 44.3% (76%) | 64.3% (67%) |
+| A_no_month | FT-Transformer | 7.5% (74%) | 14.4% (73%) | 28.4% (73%) | 43.6% (75%) | 65.0% (68%) |
+| – | perfect ranking | 10.1% (100%) | 19.7% (100%) | 38.7% (100%) | 58.0% (100%) | 93.8% (98%) |
 
-Cells: share of all subscribers reached (precision of the calls made). Random calling reaches K% of the subscribers with a budget of K%.
+Cells: share of all subscribers reached (precision of the calls made). Budgets are nominal: each month calls ceil(K x customers), so the realised share of calls is slightly higher (10% nominal = 10.25% of calls); the random reference uses the same rounding.
+
+## Business view: subscribers found with the same calls
+
+Back-test on the 2010 test months: expected number of subscribers among the calls each ranking would have made (ties at a month's cut-off counted as expected values). This measures how well each model *ranks* customers who were called; it is not an estimate of extra sales caused by calling.
+
+**Nominal monthly budget 5% — 108 calls (1,073 subscribers in total)**
+
+| feature set | ranking | subscribers found | vs random | vs logistic regression |
+|---|---|---:|---:|---:|
+| – | random calling | 56 | – | – |
+| A_base | logistic regression | 88 | +32 | – |
+| A_base | GBDT | 86 | +29 | -2 |
+| A_base | MLP | 84 | +28 | -4 |
+| A_base | FT-Transformer | 80 | +24 | -8 |
+| A_no_month | logistic regression | 89 | +33 | – |
+| A_no_month | GBDT | 79 | +23 | -10 |
+| A_no_month | MLP | 87 | +31 | -2 |
+| A_no_month | FT-Transformer | 80 | +24 | -9 |
+| – | perfect ranking | 108 | +52 | – |
+
+**Nominal monthly budget 10% — 211 calls (1,073 subscribers in total)**
+
+| feature set | ranking | subscribers found | vs random | vs logistic regression |
+|---|---|---:|---:|---:|
+| – | random calling | 110 | – | – |
+| A_base | logistic regression | 160 | +50 | – |
+| A_base | GBDT | 162 | +52 | +2 |
+| A_base | MLP | 170 | +60 | +10 |
+| A_base | FT-Transformer | 167 | +57 | +7 |
+| A_no_month | logistic regression | 167 | +57 | – |
+| A_no_month | GBDT | 145 | +35 | -22 |
+| A_no_month | MLP | 171 | +61 | +4 |
+| A_no_month | FT-Transformer | 154 | +44 | -13 |
+| – | perfect ranking | 211 | +101 | – |
+
+**Nominal monthly budget 20% — 415 calls (1,073 subscribers in total)**
+
+| feature set | ranking | subscribers found | vs random | vs logistic regression |
+|---|---|---:|---:|---:|
+| – | random calling | 216 | – | – |
+| A_base | logistic regression | 319 | +103 | – |
+| A_base | GBDT | 307 | +91 | -12 |
+| A_base | MLP | 327 | +111 | +8 |
+| A_base | FT-Transformer | 321 | +105 | +2 |
+| A_no_month | logistic regression | 315 | +99 | – |
+| A_no_month | GBDT | 289 | +73 | -26 |
+| A_no_month | MLP | 326 | +110 | +11 |
+| A_no_month | FT-Transformer | 305 | +89 | -10 |
+| – | perfect ranking | 415 | +199 | – |
 
 ## 5. Performance per test month
 

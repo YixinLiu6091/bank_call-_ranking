@@ -142,9 +142,10 @@ FT-Transformer.
 **1. RQ1 — no neural model significantly outperforms the baselines.** None of the eight primary
 comparisons is significant after Holm correction. The closest is MLP vs GBDT on A_no_month
 (+12.3 pp, unadjusted p = 0.008, Holm p = 0.064). Against logistic regression, the MLP's advantage on
-A_base (+4.7 pp) has an interval that includes 0. Under strict pre-call information and a two-year
-gap between training and test, modern tabular deep learning does not measurably improve call
-prioritisation over a regularised logistic regression on this public dataset.
+A_base (+4.7 pp) has an interval that includes 0. Under strict pre-call information and a chronological
+evaluation spanning 2008–2010 (trained on earlier months, tested on a later period with strong distribution
+shift), the results provide insufficient evidence that modern tabular deep learning consistently outperforms
+a regularised logistic regression on this public dataset — which is not the same as showing that it cannot.
 
 **2. The MLP is the strongest model by point estimate, but only marginally.** It has the highest monthly
 Precision@10% on A_base, A_no_month and B_lag1 (80.6–82.0%), and on A_no_month the best global
@@ -152,7 +153,7 @@ Precision@10% (80.6%) and the best AP of all models (0.718 vs 0.710 for logistic
 differences from logistic regression are small and not significant on either metric (global: +1.0 to
 +1.9 pp).
 
-**3. The FT-Transformer does not improve on the MLP.** It is below the MLP on every customer-based
+**3. No stable advantage of the FT-Transformer over the MLP was observed.** It is below the MLP on every customer-based
 feature set (e.g. A_no_month −8.1 pp, unadjusted p = 0.017, Holm p = 0.59) and varies more between seeds.
 With ~15 mostly categorical features, ~36k training rows and a strong temporal shift, attention over
 feature tokens brings no measurable benefit — consistent with the benchmarks of Grinsztajn et al. (2022)

@@ -91,7 +91,10 @@ def all_curves(y, period, scores) -> pd.DataFrame:
     for (m, fs), s in scores.items():
         frames.append(budget_curve(y, s, period).assign(model=m, feature_set=fs))
     perfect = budget_curve(y, y.astype(float) + 1e-9 * np.arange(len(y))[::-1], period).assign(model="perfect", feature_set="-")
-    frames.append(perfect)
+    # random calling under exactly the same per-month rounding as the models: a constant score makes every
+    # customer tie, so expected hits = k_month x base rate of the month
+    random = budget_curve(y, np.zeros(len(y)), period).assign(model="random", feature_set="-")
+    frames += [perfect, random]
     return pd.concat(frames, ignore_index=True)
 
 
@@ -109,17 +112,15 @@ def plot_curves(curves: pd.DataFrame, base_rate: float) -> None:
                 if len(c):
                     v = c[metric] * (100 if metric != "lift" else 1)
                     ax.plot(c["budget"] * 100, v, color=COLORS[m], linewidth=2, label=NAMES[m])
-            if metric == "precision":
-                ax.axhline(base_rate * 100, color=INK2, linestyle="--", linewidth=1, label="random calling")
-            elif metric == "lift":
-                ax.axhline(1, color=INK2, linestyle="--", linewidth=1, label="random calling")
-            else:
-                ax.plot([0, 100], [0, 100], color=INK2, linestyle="--", linewidth=1, label="random calling")
+            rnd = curves[curves.model == "random"]
+            ax.plot(rnd["budget"] * 100, rnd[metric] * (100 if metric != "lift" else 1), color=INK2, linestyle="--",
+                    linewidth=1, label="random calling (same monthly budget)")
+            if metric == "gain":
                 p = curves[curves.model == "perfect"]
                 ax.plot(p["budget"] * 100, p["gain"] * 100, color=INK2, linestyle=":", linewidth=1, label="perfect ranking")
             ax.axvline(10, color=GRID, linewidth=1)
             ax.set_title(f"{fs}", color=INK)
-            ax.set_xlabel("monthly call budget K (% of each month's customers)")
+            ax.set_xlabel("nominal monthly budget K (calls = ceil(K x customers) in each month)")
             if metric != "gain":
                 ax.set_xlim(0, 60)
             _style(ax, "both" if metric == "gain" else "y")
@@ -274,15 +275,44 @@ def main(argv: list[str] | None = None) -> int:
           "![](figures/eval/eval_gains.png)", "",
           "Share of all 2010 subscribers reached and precision at selected monthly budgets:", "",
           "| feature set | model | 5% | 10% | 20% | 30% | 50% |", "|---|---|---:|---:|---:|---:|---:|"]
+    extra_names = {"perfect": "perfect ranking", "random": "random calling"}
     for fs in PRIMARY_SETS:
-        for m in MODELS + ["perfect"]:
-            c = curves[(curves.model == m) & (curves.feature_set == (fs if m != "perfect" else "-"))].set_index("budget")
+        for m in ["random"] + MODELS + ["perfect"]:
+            c = curves[(curves.model == m) & (curves.feature_set == (fs if m in MODELS else "-"))].set_index("budget")
             if not len(c):
                 continue
-            cells = [f"{c.loc[b, 'gain']:.0%} ({c.loc[b, 'precision']:.0%})" for b in (0.05, 0.10, 0.20, 0.30, 0.50)]
-            L.append(f"| {fs if m != 'perfect' else '–'} | {NAMES.get(m, 'perfect ranking')} | " + " | ".join(cells) + " |")
-    L += ["", "Cells: share of all subscribers reached (precision of the calls made). Random calling reaches K% of the "
-          "subscribers with a budget of K%.", ""]
+            cells = [f"{c.loc[b, 'gain']:.1%} ({c.loc[b, 'precision']:.0%})" for b in (0.05, 0.10, 0.20, 0.30, 0.50)]
+            L.append(f"| {fs if m in MODELS else '–'} | {NAMES.get(m, extra_names.get(m))} | " + " | ".join(cells) + " |")
+    L += ["", "Cells: share of all subscribers reached (precision of the calls made). Budgets are nominal: each month "
+          "calls ceil(K x customers), so the realised share of calls is slightly higher (10% nominal = "
+          f"{curves[(curves.model == 'random') & (curves.budget == 0.10)]['calls_share'].iloc[0]:.2%} of calls); the random "
+          "reference uses the same rounding.", ""]
+
+    # Step 10: business view - subscribers found with the same number of calls
+    total_pos = int(y.sum())
+    L += ["## Business view: subscribers found with the same calls", "",
+          "Back-test on the 2010 test months: expected number of subscribers among the calls each ranking would have "
+          "made (ties at a month's cut-off counted as expected values). This measures how well each model *ranks* "
+          "customers who were called; it is not an estimate of extra sales caused by calling.", ""]
+    biz = []
+    for b in (0.05, 0.10, 0.20):
+        rnd = curves[(curves.model == "random") & (curves.budget == b)].iloc[0]
+        calls = int(round(rnd["calls_share"] * len(y)))
+        L += [f"**Nominal monthly budget {b:.0%} — {calls} calls ({total_pos:,} subscribers in total)**", "",
+              "| feature set | ranking | subscribers found | vs random | vs logistic regression |",
+              "|---|---|---:|---:|---:|"]
+        r_hits = rnd["gain"] * total_pos
+        L.append(f"| – | random calling | {r_hits:.0f} | – | – |")
+        for fs in PRIMARY_SETS:
+            lr = curves[(curves.model == "logreg") & (curves.feature_set == fs) & (curves.budget == b)].iloc[0]["gain"] * total_pos
+            for m in MODELS:
+                h = curves[(curves.model == m) & (curves.feature_set == fs) & (curves.budget == b)].iloc[0]["gain"] * total_pos
+                L.append(f"| {fs} | {NAMES[m]} | {h:.0f} | {h - r_hits:+.0f} | {'–' if m == 'logreg' else f'{h - lr:+.0f}'} |")
+                biz.append({"budget": b, "calls": calls, "feature_set": fs, "model": m, "subscribers": h,
+                            "vs_random": h - r_hits, "vs_logreg": h - lr})
+        per = curves[(curves.model == "perfect") & (curves.budget == b)].iloc[0]["gain"] * total_pos
+        L += [f"| – | perfect ranking | {per:.0f} | {per - r_hits:+.0f} | – |", ""]
+    pd.DataFrame(biz).to_csv(RESULTS / "eval_business.csv", index=False)
 
     L += ["## 5. Performance per test month", "", "![](figures/eval/eval_monthly.png)", ""]
     for fs, t in tabs.items():

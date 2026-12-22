@@ -60,7 +60,7 @@ Holm p = 0.26) are treated as **suggestive**, not established.
 
 ### Findings
 
-**1. Customer and campaign information ranks well, two years after the training data.** With
+**1. Customer and campaign information ranks well on a later period.** With
 only pre-call customer and campaign features (A_base / A_no_month), the top 10% called each month
 contain 76–79% subscribers versus 52% for random calling (lift ≈ 1.5), with intervals well above random.
 
@@ -96,7 +96,9 @@ reason why the monthly metric is the primary one.
 - Macro-only models provide limited evidence of within-month ranking value (logistic regression
   56.0% [49.9, 62.0] vs 52.2% random; GBDT exactly random), and their global ranking does not
   generalise to 2010 (logistic regression 50.5%, GBDT 45.5% vs 52.1% random): the macro–subscription
-  relation learned in 2008–09 does not carry over to macro values outside the training range.
+  relation learned in 2008–09 does not carry over to 2010, when `euribor3m` and `nr.employed` (and the lagged
+  external unemployment and Euribor series) lie entirely outside their training ranges — a shift that may
+  help explain this, without being shown to be the cause.
 
 **5. Class weighting (E1 vs E2) makes no consistent difference.** Both appear among the selected
 configurations. On validation the best E1 and E2 configurations differ by at most 0.7 pp for
