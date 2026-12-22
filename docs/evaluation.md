@@ -105,6 +105,77 @@ is not an estimate of additional sales caused by the calls.
 | neural model of choice | MLP | better and more stable across seeds than the FT-Transformer |
 | **practical first choice** | **logistic regression** | most of the value of ranking (+50 of +60 subscribers) at the lowest complexity; the MLP is the option if the extra ~10 subscribers per 211 calls justify a less transparent model |
 
+The best model depends on the budget: logistic regression finds the most subscribers at 5% (88 vs MLP 84),
+the MLP at 10% (+10) and 20% (+8). These are observed differences, not significant ones.
+
+### Hypothetical cost–benefit (illustrative)
+
+Value = S × V − N × C (S = subscribers found, V = assumed net contribution per subscriber, N = calls,
+C = assumed cost per call). The dataset has **no** real costs, margins or causal uplift, so these numbers are
+scenarios, not estimates. At the 10% budget (211 calls, A_base):
+
+| V | C | random | logistic regression | GBDT | MLP | FT-Transformer |
+|---:|---:|---:|---:|---:|---:|---:|
+| €50 | €5 | €4,448 | €6,945 | €7,045 | €7,445 | €7,295 |
+| €100 | €5 | €9,951 | €14,945 | €15,145 | €15,945 | €15,645 |
+| €200 | €5 | €20,958 | €30,945 | €31,345 | €32,945 | €32,345 |
+
+With a fixed number of calls the call cost is identical for every ranking, so the difference between two
+models is ΔS × V (MLP − logistic regression: €500 / €1,000 / €2,000 per 211 calls for V = €50 / €100 / €200),
+whatever C is. Because every model's precision at this budget (≥ 69%) is far above any plausible break-even
+precision C/V (1–20% in `reports/evaluation.md`), the binding constraint is calling capacity, not call cost.
+Whether ~€1,000 per 211 calls justifies a less transparent model is a business judgement.
+
+### What the models rely on (interpretability)
+
+`uv run bankcall-interpret` (full tables: `reports/interpretability.md`; the re-created test predictions of all
+four frozen models match the saved ones exactly). Permutation importance shuffles one
+original feature at a time on the test months — within each month for the monthly metric, and across months
+for the global metric — and measures how much the frozen model's ranking degrades. These are predictive
+associations, not causal effects.
+
+![](../reports/figures/interpret/permutation_importance.png)
+
+![](../reports/figures/interpret/logreg_coefficients.png)
+
+- **Contact history dominates, for every model.** Shuffling `pdays` (contacted before + days since) costs
+  10.0–17.8 pp of monthly Precision@10% (logistic regression 17.8, GBDT 10.4, MLP 10.4, FT-Transformer 10.0) and
+  is by far the largest drop in AP for all four models. The previous outcome (`poutcome`) comes second for the
+  non-linear models (GBDT −6.2 pp, FT-Transformer −3.7, MLP −2.2). Whether and how recently a customer was
+  contacted, and how that went, is the main signal.
+- **The four models rely on the same information.** Their importance rankings agree: contact history first,
+  then previous outcome, contact channel and day of week; everything else is close to zero. The neural models
+  do not find a different signal — consistent with their similar performance.
+- **Demographics add little within a month.** Shuffling age, job, education or marital status changes the
+  ranking by amounts within noise, even though logistic regression gives positive coefficients to retirees,
+  students and customers aged 60+ — among the customers the bank actually called in 2010, these attributes
+  do little to separate subscribers from non-subscribers.
+- **`month` has the largest logistic-regression coefficients but little or negative value in 2010.** It cannot
+  affect the ranking within a month, and shuffling it *across* months improves the global ranking of logistic
+  regression (+1.6 pp), GBDT (+4.0 pp) and the FT-Transformer (+1.6 pp) and slightly worsens the MLP's (−1.2 pp):
+  the seasonal pattern learned from 2008–09 is mostly misleading in 2010, consistent with the A_no_month results.
+- **Why customer features beat macro variables.** Macro values are the same for everyone in a month, so they
+  cannot rank customers within a month at all, and between months their 2008–09 relation with subscription
+  did not hold in 2010 (`docs/ablations.md`). Contact history, in contrast, varies between customers and keeps
+  its meaning over time.
+
+## Ethical considerations
+
+- **Fairness.** The models use age, job and marital status. Even where these contribute little, a ranking can
+  systematically call some groups (e.g. retirees, students) more than others. Before use, call rates and
+  precision should be compared across groups, and the bank should decide which attributes are legitimate to use.
+- **Privacy.** The inputs are personal and financial data (default, housing and personal loans). Use must
+  follow data-protection law (in Portugal, the GDPR): a clear purpose, data minimisation and access control.
+- **Selection bias.** The data contain only customers the bank chose to call. The models estimate
+  P(subscribe | called) for customers like those, not the propensity of the whole customer base, and they
+  cannot measure how many sales the calls caused.
+- **Model drift.** The base rate rose from 6.7% to 52% between 2008 and 2010. Performance must be monitored
+  month by month and the models retrained as conditions change; the rolling-origin results show how this can
+  be done.
+- **Human oversight.** The ranking should support, not replace, marketing decisions: staff should be able to
+  override it, customers who opted out must never be called, and a high score should not lead to more
+  aggressive selling to vulnerable customers.
+
 ## Conclusions
 
 **RQ1 — Does deep learning improve call prioritisation before the call?**

@@ -23,6 +23,7 @@ uv run bankcall-deep rolling # rolling-origin robustness for the neural models -
 uv run bankcall-deep curves  # training curves of the selected configurations
 uv run bankcall-ablations   # E1/E2, seed stability, lift CIs, feature-set comparisons -> reports/ablations.md
 uv run bankcall-evaluate    # Step 9 unified comparison, Precision@K / lift / gains, monthly, forest plot -> reports/evaluation.md
+uv run bankcall-interpret   # Step 10 coefficients + permutation importance -> reports/interpretability.md
 uv run pytest              # tests
 ```
 
@@ -48,7 +49,8 @@ src/bankcall/
   deep_models.py  Steps 7-8: grid search + seeds (tune), test evaluation + Holm-corrected paired tests (test),
                   rolling-origin (rolling), checkpoint fingerprints (fingerprint)
   ablations.py    loss / seed / lift / feature-set analyses from existing results
-  evaluate.py     Step 9: unified evaluation and figures
+  evaluate.py     Steps 9-10: unified evaluation, figures, business view, cost-benefit
+  interpret.py    Step 10: logistic-regression coefficients and permutation importance
 docs/
   literature_review.md   Step 1
   data_card.md           Step 2: dataset description and key findings

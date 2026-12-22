@@ -314,6 +314,31 @@ def main(argv: list[str] | None = None) -> int:
         L += [f"| – | perfect ranking | {per:.0f} | {per - r_hits:+.0f} | – |", ""]
     pd.DataFrame(biz).to_csv(RESULTS / "eval_business.csv", index=False)
 
+    # hypothetical cost-benefit: value = S x V - N x C, at the nominal 10% budget, A_base
+    b10 = [r for r in biz if r["budget"] == 0.10 and r["feature_set"] == "A_base"]
+    calls = b10[0]["calls"]
+    r_hits = curves[(curves.model == "random") & (curves.budget == 0.10)].iloc[0]["gain"] * total_pos
+    L += ["## Hypothetical cost–benefit sensitivity (A_base, nominal 10% budget)", "",
+          f"Value = S × V − N × C with N = {calls} calls, S = subscribers found, V = assumed net contribution per "
+          "subscriber, C = assumed cost per call. The dataset contains **no** real costs, margins or causal uplift; "
+          "these are illustrative scenarios only.", "",
+          "| V (€/subscriber) | C (€/call) | random | " + " | ".join(NAMES[m] for m in MODELS)
+          + " | MLP − logistic regression | break-even precision C/V |",
+          "|---:|---:|---:|" + "---:|" * len(MODELS) + "---:|---:|"]
+    cb = []
+    for v in (50, 100, 200):
+        for c in (2, 5, 10):
+            vals = {r["model"]: r["subscribers"] * v - calls * c for r in b10}
+            rv = r_hits * v - calls * c
+            L.append(f"| {v} | {c} | €{rv:,.0f} | " + " | ".join(f"€{vals[m]:,.0f}" for m in MODELS)
+                     + f" | €{vals['mlp'] - vals['logreg']:,.0f} | {c / v:.0%} |")
+            cb.append({"V": v, "C": c, "random": rv, **vals})
+    L += ["", "With the number of calls fixed, the call cost is the same for every ranking, so the *difference* between "
+          "two models is (ΔS) × V and does not depend on C. Every model's precision in these months (≥ 69% at a 10% "
+          "budget) is far above any break-even precision in the table, so with these assumptions the binding "
+          "constraint is the calling capacity, not the call cost.", ""]
+    pd.DataFrame(cb).to_csv(RESULTS / "eval_cost_benefit.csv", index=False)
+
     L += ["## 5. Performance per test month", "", "![](figures/eval/eval_monthly.png)", ""]
     for fs, t in tabs.items():
         L += [f"**{fs}**", "", "| month | calls | top 10% (k) | base rate | " + " | ".join(NAMES[m] for m in MODELS) + " |",

@@ -24,6 +24,7 @@ bankcall-baselines = "bankcall.baselines:main"
 bankcall-deep = "bankcall.deep_models:main"
 bankcall-ablations = "bankcall.ablations:main"
 bankcall-evaluate = "bankcall.evaluate:main"
+bankcall-interpret = "bankcall.interpret:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

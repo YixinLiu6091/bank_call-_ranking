@@ -106,6 +106,24 @@ Back-test on the 2010 test months: expected number of subscribers among the call
 | A_no_month | FT-Transformer | 305 | +89 | -10 |
 | – | perfect ranking | 415 | +199 | – |
 
+## Hypothetical cost–benefit sensitivity (A_base, nominal 10% budget)
+
+Value = S × V − N × C with N = 211 calls, S = subscribers found, V = assumed net contribution per subscriber, C = assumed cost per call. The dataset contains **no** real costs, margins or causal uplift; these are illustrative scenarios only.
+
+| V (€/subscriber) | C (€/call) | random | logistic regression | GBDT | MLP | FT-Transformer | MLP − logistic regression | break-even precision C/V |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 50 | 2 | €5,081 | €7,578 | €7,678 | €8,078 | €7,928 | €500 | 4% |
+| 50 | 5 | €4,448 | €6,945 | €7,045 | €7,445 | €7,295 | €500 | 10% |
+| 50 | 10 | €3,393 | €5,890 | €5,990 | €6,390 | €6,240 | €500 | 20% |
+| 100 | 2 | €10,584 | €15,578 | €15,778 | €16,578 | €16,278 | €1,000 | 2% |
+| 100 | 5 | €9,951 | €14,945 | €15,145 | €15,945 | €15,645 | €1,000 | 5% |
+| 100 | 10 | €8,896 | €13,890 | €14,090 | €14,890 | €14,590 | €1,000 | 10% |
+| 200 | 2 | €21,591 | €31,578 | €31,978 | €33,578 | €32,978 | €2,000 | 1% |
+| 200 | 5 | €20,958 | €30,945 | €31,345 | €32,945 | €32,345 | €2,000 | 2% |
+| 200 | 10 | €19,903 | €29,890 | €30,290 | €31,890 | €31,290 | €2,000 | 5% |
+
+With the number of calls fixed, the call cost is the same for every ranking, so the *difference* between two models is (ΔS) × V and does not depend on C. Every model's precision in these months (≥ 69% at a 10% budget) is far above any break-even precision in the table, so with these assumptions the binding constraint is the calling capacity, not the call cost.
+
 ## 5. Performance per test month
 
 ![](figures/eval/eval_monthly.png)
