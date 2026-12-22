@@ -118,4 +118,21 @@ E1 = unweighted loss, E2 = positive class weighted by n_neg / n_pos of the train
    - *Reproducibility.* Weights are not in git. In a fresh clone, the tune stage retrains the
      *frozen* configurations (3 seeds) instead of skipping or re-running the grid; a pair is skipped
      only if weights, preprocessor and a provenance file matching the frozen configuration exist.
+5. **2026-12-22, following a second code review.** No model, configuration or prediction is changed.
+   - *Bootstrap p-values.* Paired-bootstrap p-values now use the finite-sample (+1) correction,
+     p = 2·min(k≤0 + 1, k≥0 + 1)/(n + 1), so they are never reported as 0; values at the resolution limit
+     are shown as "<0.001". The baseline and neural test reports are regenerated from the frozen
+     models/predictions with this definition (Holm-adjusted values change slightly; with 2,000 resamples
+     the smallest possible Holm p in a family of m tests is m·2/2,001).
+   - *Lift intervals.* Bootstrap intervals now also cover monthly and global lift.
+   - *Checkpoint fingerprints.* Each checkpoint's provenance file records the best epoch per seed and
+     SHA-256 fingerprints of every weight file, the fitted preprocessor and the raw data, plus the code
+     commit and PyTorch version; the test stage refuses checkpoints that do not verify (including a
+     preprocessor refitted from the current data that differs from the saved one). Weights trained
+     before this change were fingerprinted afterwards (`bankcall-deep fingerprint`), which is noted in
+     their provenance files.
+   - *Partial rolling runs* write to `reports/results/partial/`, like partial test runs.
+   - *Additional exploratory analyses* (`bankcall-ablations`): E1 vs E2 on validation, seed stability and
+     single-seed sensitivity, lift intervals for every model, and 32 within-model feature-set comparisons
+     (one exploratory family, Holm–Bonferroni).
 

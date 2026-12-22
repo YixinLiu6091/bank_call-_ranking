@@ -5,6 +5,7 @@
     uv run bankcall-deep test                 # once ALL selections exist: score test, compare
     uv run bankcall-deep curves               # training curves of the selected configurations (validation only)
     uv run bankcall-deep rolling              # rolling-origin blocks with frozen configs and fixed epochs
+    uv run bankcall-deep fingerprint          # add fingerprints to weights trained before they existed
 
 Stage `tune` (never touches the test split)
   1. For each (model, feature set): train every grid configuration × {E1, E2} with seed 0;
@@ -40,8 +41,11 @@ Stage `test` (run once, after tuning is complete for every requested pair)
 from __future__ import annotations
 
 import argparse
+import datetime as dt
+import hashlib
 import itertools
 import json
+import subprocess
 import time
 from pathlib import Path
 
@@ -51,9 +55,9 @@ import torch
 
 from bankcall.baselines import PRED_DIR, RESULTS, ROLLING_SETS, select
 from bankcall.data import SPLIT, rolling_folds
-from bankcall.metrics import bootstrap_ci, evaluate, holm_adjust, paired_bootstrap
+from bankcall.metrics import bootstrap_ci, evaluate, format_p, holm_adjust, paired_bootstrap
 from bankcall.models import MLP, FTTransformer
-from bankcall.paths import FIGURES, REPORTS, ROOT
+from bankcall.paths import FIGURES, RAW_CSV, REPORTS, ROOT
 from bankcall.preprocess import TabularPreprocessor, feature_columns, load_model_frame
 from bankcall.train import TrainConfig, fit, fit_fixed_epochs, predict
 
@@ -87,7 +91,11 @@ def grid(model: str, quick: bool) -> list[dict]:
 
 
 def label(params: dict) -> str:
-    return f"{params['loss']} " + ", ".join(f"{k}={v}" for k, v in sorted(params.items()) if k != "loss")
+    """Readable configuration label. Lists are shown as tuples, so params read back from JSON
+    (where tuples become lists) give the same label as at tuning time."""
+    def fmt(v):
+        return tuple(v) if isinstance(v, list) else v
+    return f"{params['loss']} " + ", ".join(f"{k}={fmt(v)}" for k, v in sorted(params.items()) if k != "loss")
 
 
 def build_model(model: str, params: dict, n_num: int, cards: list[int]) -> torch.nn.Module:
@@ -125,10 +133,75 @@ def _meta(key: str) -> Path:
     return MODEL_DIR / f"{key}_meta.json"
 
 
-def weights_complete(key: str, label_: str) -> bool:
-    """True if all seed weights + preprocessor exist and were trained with configuration `label_`."""
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def preprocessor_fingerprint(pre_state: dict) -> str:
+    """Hash of a preprocessor's fitted state (vocabularies, means, SDs), independent of key order."""
+    return hashlib.sha256(json.dumps(pre_state, sort_keys=True).encode()).hexdigest()
+
+
+_DATA_SHA: dict[str, str] = {}
+
+
+def data_fingerprint() -> str | None:
+    if not RAW_CSV.exists():
+        return None
+    if "raw" not in _DATA_SHA:
+        _DATA_SHA["raw"] = sha256_file(RAW_CSV)
+    return _DATA_SHA["raw"]
+
+
+def _code_commit() -> str | None:
+    try:
+        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True,
+                              text=True, timeout=5).stdout.strip() or None
+    except Exception:
+        return None
+
+
+def verify_checkpoint(key: str, label_: str, pre: TabularPreprocessor | None = None) -> list[str]:
+    """Problems with the saved checkpoint of `key` (empty list = usable).
+
+    Checks: every seed's weights + preprocessor + provenance file exist; the provenance names the
+    frozen configuration; weight files match their recorded SHA-256 (not corrupted or replaced); the
+    raw data file matches the one used for training; if `pre` is given, the saved preprocessor equals
+    the one refitted now from the current data and code.
+    """
     files = [_weights(key, s) for s in SEEDS] + [MODEL_DIR / f"{key}_preprocessor.json", _meta(key)]
-    return all(f.exists() for f in files) and _load_json(_meta(key)).get("label") == label_
+    missing = [f.name for f in files if not f.exists()]
+    if missing:
+        return [f"missing files: {missing}"]
+    meta = _load_json(_meta(key))
+    problems = []
+    trained = label(meta["params"]) if "params" in meta else meta.get("label")
+    if trained != label_:
+        problems.append(f"trained with [{trained}], frozen configuration is [{label_}]")
+    recorded = meta.get("weights_sha256")
+    if not recorded:
+        problems.append("no weight fingerprints recorded (run `uv run bankcall-deep fingerprint`)")
+    else:
+        bad = [s for s in SEEDS if recorded.get(str(s)) != sha256_file(_weights(key, s))]
+        if bad:
+            problems.append(f"weight file(s) changed since training for seeds {bad}")
+    data_now = data_fingerprint()
+    if meta.get("data_sha256") and data_now and meta["data_sha256"] != data_now:
+        problems.append("raw data file differs from the one used for training")
+    saved_pre = _load_json(MODEL_DIR / f"{key}_preprocessor.json")
+    if meta.get("preprocessor_sha256") and preprocessor_fingerprint(saved_pre) != meta["preprocessor_sha256"]:
+        problems.append("saved preprocessor file changed since training")
+    if pre is not None and preprocessor_fingerprint(pre.__dict__) != preprocessor_fingerprint(saved_pre):
+        problems.append("preprocessor refitted from current data/code differs from the saved one")
+    return problems
+
+
+def weights_complete(key: str, label_: str, pre: TabularPreprocessor | None = None) -> bool:
+    return not verify_checkpoint(key, label_, pre)
 
 
 def _train_seed(model: str, params: dict, seed: int, pre, enc, parts, val_period, device, quick):
@@ -139,12 +212,26 @@ def _train_seed(model: str, params: dict, seed: int, pre, enc, parts, val_period
     return net, hist, res
 
 
-def _save(key: str, nets: dict, pre, params: dict, quick: bool) -> None:
+def write_meta(key: str, params: dict, best_epochs: dict[int, int], pre_state: dict, note: str | None = None) -> None:
+    """Provenance + fingerprints of a checkpoint: configuration, best epoch per seed, SHA-256 of every
+    weight file, of the fitted preprocessor and of the raw data, code commit and library version."""
+    meta = {"label": label(params), "params": params,
+            "best_epochs": {str(k): int(v) for k, v in best_epochs.items()},
+            "weights_sha256": {str(s): sha256_file(_weights(key, s)) for s in SEEDS},
+            "preprocessor_sha256": preprocessor_fingerprint(pre_state),
+            "data_sha256": data_fingerprint(), "code_commit": _code_commit(), "torch": torch.__version__,
+            "written": dt.datetime.now().isoformat(timespec="seconds")}
+    if note:
+        meta["note"] = note
+    _meta(key).write_text(json.dumps(meta, indent=2))
+
+
+def _save(key: str, nets: dict, pre, params: dict, quick: bool, best_epochs: dict[int, int]) -> None:
     for seed, net in nets.items():
         torch.save(net.state_dict(), _weights(key, seed, quick))
     if not quick:
         pre.to_json(MODEL_DIR / f"{key}_preprocessor.json")
-        _meta(key).write_text(json.dumps({"label": label(params), "params": params}, indent=2))
+        write_meta(key, params, best_epochs, pre.__dict__)
 
 
 def prepare(fs: str, df: pd.DataFrame, macro_cols: list[str]):
@@ -170,17 +257,21 @@ def tune(models, sets, quick: bool, device: str, force: bool) -> None:
             key = f"{model}__{fs}"
             if key in selected and not force:
                 frozen = selected[key]
-                if weights_complete(key, frozen["label"]):
-                    print(f"skip {key} (frozen selection and weights present; --force re-runs the grid)")
+                problems = verify_checkpoint(key, frozen["label"], pre)
+                if not problems:
+                    print(f"skip {key} (frozen selection; weights verified; --force re-runs the grid)")
                     continue
+                print(f"{key}: checkpoint not usable: {'; '.join(problems)}")
                 # fresh clone: selection is committed but weights are not -> retrain the frozen config
                 print(f"{key}: weights missing -> retraining the frozen configuration [{frozen['label']}] "
                       f"for seeds {SEEDS} (no grid search; frozen result files unchanged)")
-                nets = {}
+                nets, best = {}, {}
                 for seed in SEEDS:
-                    nets[seed], _, res = _train_seed(model, frozen["params"], seed, pre, enc, parts, val_period, device, quick)
-                    print(f"  seed {seed}: val mP@10 {res['monthly_precision']:.3f}")
-                _save(key, nets, pre, frozen["params"], quick)
+                    nets[seed], hist, res = _train_seed(model, frozen["params"], seed, pre, enc, parts, val_period,
+                                                        device, quick)
+                    best[seed] = hist[-1]["best_epoch"]
+                    print(f"  seed {seed}: val mP@10 {res['monthly_precision']:.3f} (best epoch {best[seed]})")
+                _save(key, nets, pre, frozen["params"], quick, best)
                 continue
             candidates, val_rows, curve_rows = [], [], []
             configs = grid(model, quick)
@@ -194,13 +285,15 @@ def tune(models, sets, quick: bool, device: str, force: bool) -> None:
                       f"AP {res['ap']:.3f} (epoch {hist[-1]['best_epoch']}, {time.time() - t0:.0f}s)")
             res0, params, net0 = select(candidates)
             seed_results, nets = {0: res0}, {0: net0}
+            best = {0: next(r["best_epoch"] for r in val_rows if r["config"] == label(params) and r["seed"] == 0)}
             for seed in SEEDS[1:]:
                 nets[seed], hist, seed_results[seed] = _train_seed(model, params, seed, pre, enc, parts, val_period,
                                                                    device, quick)
                 val_rows.append({"model": model, "feature_set": fs, "config": label(params), "seed": seed,
                                  "best_epoch": hist[-1]["best_epoch"], **seed_results[seed]})
                 curve_rows += [{"model": model, "feature_set": fs, "config": label(params), "seed": seed, **h} for h in hist]
-            _save(key, nets, pre, params, quick)
+                best[seed] = hist[-1]["best_epoch"]
+            _save(key, nets, pre, params, quick, best)
             mp = [seed_results[s]["monthly_precision"] for s in SEEDS]
             ap = [seed_results[s]["ap"] for s in SEEDS]
             selected[key] = {"model": model, "feature_set": fs, "params": params, "label": label(params),
@@ -230,11 +323,12 @@ def test(models, sets, device: str) -> None:
     missing = [f"{m}__{fs}" for fs in sets for m in models if f"{m}__{fs}" not in selected]
     if missing:
         raise SystemExit(f"tuning not finished for {missing}; run `uv run bankcall-deep tune` first")
-    no_weights = [f"{m}__{fs}" for fs in sets for m in models
-                  if not weights_complete(f"{m}__{fs}", selected[f"{m}__{fs}"]["label"])]
+    no_weights = {f"{m}__{fs}": verify_checkpoint(f"{m}__{fs}", selected[f"{m}__{fs}"]["label"])
+                  for fs in sets for m in models}
+    no_weights = {k: v for k, v in no_weights.items() if v}
     if no_weights:
-        raise SystemExit(f"weights missing or not from the frozen configuration for {no_weights}; "
-                         "run `uv run bankcall-deep tune` (it retrains the frozen configurations)")
+        raise SystemExit(f"checkpoints not usable: {no_weights}; run `uv run bankcall-deep tune` "
+                         "(it retrains frozen configurations) or `uv run bankcall-deep fingerprint`")
     base_missing = [f"{b}__{fs}" for fs in sets for b in ("logreg", "gbdt")
                     if not (PRED_DIR / f"{b}__{fs}.parquet").exists()]
     official = sorted(models) == sorted(MODELS) and sorted(sets) == sorted(DEEP_SETS) and not base_missing
@@ -253,6 +347,9 @@ def test(models, sets, device: str) -> None:
         for model in models:
             key = f"{model}__{fs}"
             params = selected[key]["params"]
+            problems = verify_checkpoint(key, selected[key]["label"], pre)
+            if problems:
+                raise SystemExit(f"{key}: {'; '.join(problems)}")
             probs = []
             for seed in SEEDS:
                 net = build_model(model, params, len(pre.numeric), pre.cardinalities)
@@ -382,7 +479,8 @@ def write_report(selected, seed_df, ens_df, paired, models, sets, rep_dir: Path 
               "| feature set | A | B | metric | A − B | 95% CI | p | p (Holm) |", "|---|---|---|---|---:|---|---:|---:|"]
         for _, r in g.iterrows():
             L.append(f"| {r.feature_set} | {r.a} | {r.b} | {r.metric} | {r['diff'] * 100:+.1f} pp | "
-                     f"[{r.lo * 100:+.1f}, {r.hi * 100:+.1f}] | {r.p_value:.3f} | {r.p_holm:.3f} |")
+                     f"[{r.lo * 100:+.1f}, {r.hi * 100:+.1f}] | {format_p(r.p_value, N_BOOT_PAIRED)} | "
+                     f"{format_p(r.p_holm, N_BOOT_PAIRED)} |")
     L.append("")
     (rep_dir / "deep_models.md").write_text("\n".join(L))
 
@@ -399,8 +497,23 @@ def frozen_best_epochs(key: str, label_: str) -> dict[int, int]:
     return out
 
 
+ROLLING_DEEP_SETS = [s for s in ROLLING_SETS if s in DEEP_SETS]
+
+
+def is_official_rolling(models, sets) -> bool:
+    """Only the complete design (both models x all rolling feature sets) may write official results."""
+    return sorted(models) == sorted(MODELS) and sorted(sets) == sorted(ROLLING_DEEP_SETS)
+
+
 def rolling(models, sets, device: str) -> None:
     selected = _load_json(SELECTED_JSON)
+    official = is_official_rolling(models, sets)
+    out_dir, rep_dir = (RESULTS, REPORTS) if official else (RESULTS / "partial", REPORTS / "partial")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rep_dir.mkdir(parents=True, exist_ok=True)
+    if not official:
+        print(f"PARTIAL rolling run (models={models}, sets={sets}): results go to {out_dir}; "
+              "official rolling results are not touched")
     df, macro_cols = load_model_frame()
     rows, t0 = [], time.time()
     for fs in sets:
@@ -430,12 +543,12 @@ def rolling(models, sets, device: str) -> None:
                 print(f"{key:22s} {block}  ensemble mP@10 {res['monthly_precision']:.3f} lift {res['monthly_lift']:.2f} "
                       f"({time.time() - t0:.0f}s)")
     roll = pd.DataFrame(rows)
-    roll.to_csv(RESULTS / "deep_rolling.csv", index=False)
-    write_rolling_report(roll)
-    print("Wrote reports/deep_rolling.md")
+    roll.to_csv(out_dir / "deep_rolling.csv", index=False)
+    write_rolling_report(roll, rep_dir)
+    print(f"Wrote {rep_dir / 'deep_rolling.md'}")
 
 
-def write_rolling_report(roll: pd.DataFrame) -> None:
+def write_rolling_report(roll: pd.DataFrame, rep_dir: Path = REPORTS) -> None:
     base = pd.read_csv(RESULTS / "baselines_rolling.csv") if (RESULTS / "baselines_rolling.csv").exists() else None
     allr = pd.concat([base, roll], ignore_index=True) if base is not None else roll
     blocks = list(dict.fromkeys(allr["block"]))
@@ -459,7 +572,40 @@ def write_rolling_report(roll: pd.DataFrame) -> None:
             L.append(f"| {model} | {fs} | " + " | ".join(cells)
                      + f" | {g.loc[g['out_of_sample'].astype(bool), 'monthly_lift'].mean():.2f} |")
     L.append("")
-    (REPORTS / "deep_rolling.md").write_text("\n".join(L))
+    (rep_dir / "deep_rolling.md").write_text("\n".join(L))
+
+
+# --------------------------------------------------------------------------- stage: fingerprint
+
+def fingerprint(models, sets) -> None:
+    """Record fingerprints for checkpoints trained before fingerprints existed.
+
+    Only checkpoints whose provenance file already names the frozen configuration are fingerprinted;
+    best epochs come from the frozen tuning curves. The note in the provenance file says the
+    fingerprints were added after training.
+    """
+    selected = _load_json(SELECTED_JSON)
+    df, macro_cols = load_model_frame()
+    for fs in sets:
+        pre, _, _ = prepare(fs, df, macro_cols)
+        for model in models:
+            key = f"{model}__{fs}"
+            frozen = selected.get(key)
+            meta = _load_json(_meta(key))
+            trained = label(meta["params"]) if "params" in meta else meta.get("label")
+            if frozen is None or trained != frozen["label"]:
+                print(f"{key}: no checkpoint of the frozen configuration; skipped")
+                continue
+            if meta.get("weights_sha256"):
+                print(f"{key}: already fingerprinted; {verify_checkpoint(key, frozen['label'], pre) or 'verified'}")
+                continue
+            saved_pre = _load_json(MODEL_DIR / f"{key}_preprocessor.json")
+            if preprocessor_fingerprint(saved_pre) != preprocessor_fingerprint(pre.__dict__):
+                print(f"{key}: saved preprocessor differs from the one refitted now; NOT fingerprinted")
+                continue
+            write_meta(key, frozen["params"], frozen_best_epochs(key, frozen["label"]), saved_pre,
+                       note="fingerprints added after training, for weights produced by the frozen tuning run")
+            print(f"{key}: fingerprinted; {verify_checkpoint(key, frozen['label'], pre) or 'verified'}")
 
 
 # --------------------------------------------------------------------------- stage: curves
@@ -508,7 +654,7 @@ def plot_curves(feature_set: str = "A_base") -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Neural model experiments (two stages: tune, test).")
-    parser.add_argument("stage", choices=["tune", "test", "curves", "rolling"])
+    parser.add_argument("stage", choices=["tune", "test", "curves", "rolling", "fingerprint"])
     parser.add_argument("--models", nargs="+", default=MODELS, choices=MODELS)
     parser.add_argument("--feature-sets", nargs="+", default=None)
     parser.add_argument("--quick", action="store_true", help="smoke test (tune only): tiny grid, 3 epochs, A_base")
@@ -520,7 +666,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.stage == "tune":
         tune(args.models, sets, args.quick, args.device, args.force or args.quick)
     elif args.stage == "rolling":
-        rolling(args.models, args.feature_sets or [s for s in ROLLING_SETS if s in DEEP_SETS], args.device)
+        rolling(args.models, args.feature_sets or ROLLING_DEEP_SETS, args.device)
+    elif args.stage == "fingerprint":
+        fingerprint(args.models, args.feature_sets or DEEP_SETS)
     elif args.stage == "curves":
         for fs in args.feature_sets or ["A_base", "A_no_month"]:
             plot_curves(fs)

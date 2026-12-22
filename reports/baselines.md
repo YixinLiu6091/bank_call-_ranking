@@ -36,30 +36,30 @@ Difference A − B on the *same* resampled calls (2,000 resamples). If the 95% i
 
 | A | B | metric | A − B | 95% CI | p | p (Holm) |
 |---|---|---|---:|---|---:|---:|
-| logreg A_base | gbdt A_base | monthly_precision | -0.9 pp | [-7.1, +7.1] | 0.997 | 1.000 |
-| logreg A_base | gbdt A_base | global_precision | +17.0 pp | [+9.7, +24.3] | 0.000 | 0.000 |
-| logreg A_no_month | gbdt A_no_month | monthly_precision | +10.4 pp | [+0.5, +16.1] | 0.049 | 0.637 |
-| logreg A_no_month | gbdt A_no_month | global_precision | +9.1 pp | [+0.5, +16.0] | 0.049 | 0.637 |
-| logreg C_uci_macro | gbdt C_uci_macro | monthly_precision | -7.6 pp | [-14.2, -0.5] | 0.035 | 0.525 |
-| logreg C_uci_macro | gbdt C_uci_macro | global_precision | +7.8 pp | [+0.5, +14.6] | 0.038 | 0.532 |
-| logreg B_lag1 | gbdt B_lag1 | monthly_precision | -3.3 pp | [-9.5, +3.3] | 0.352 | 1.000 |
-| logreg B_lag1 | gbdt B_lag1 | global_precision | +16.0 pp | [+9.2, +23.8] | 0.000 | 0.000 |
-| logreg A_no_month | logreg A_base | monthly_precision | +3.3 pp | [-3.3, +6.6] | 0.569 | 1.000 |
-| logreg A_no_month | logreg A_base | global_precision | +3.9 pp | [-2.4, +9.7] | 0.257 | 1.000 |
-| logreg B_lag1 | logreg A_base | monthly_precision | +2.8 pp | [-2.4, +5.7] | 0.433 | 1.000 |
-| logreg B_lag1 | logreg A_base | global_precision | +0.5 pp | [-4.4, +5.8] | 0.862 | 1.000 |
-| logreg C_uci_macro | logreg A_base | monthly_precision | +0.5 pp | [-3.3, +4.3] | 0.987 | 1.000 |
-| logreg C_uci_macro | logreg A_base | global_precision | -1.9 pp | [-7.3, +3.9] | 0.599 | 1.000 |
-| logreg D_macro_only | logreg A_base | monthly_precision | -19.9 pp | [-28.7, -12.3] | 0.000 | 0.000 |
-| logreg D_macro_only | logreg A_base | global_precision | -25.2 pp | [-33.6, -17.0] | 0.000 | 0.000 |
-| gbdt A_no_month | gbdt A_base | monthly_precision | -8.1 pp | [-13.7, +0.9] | 0.104 | 1.000 |
-| gbdt A_no_month | gbdt A_base | global_precision | +11.8 pp | [+4.4, +20.9] | 0.003 | 0.054 |
-| gbdt B_lag1 | gbdt A_base | monthly_precision | +5.2 pp | [-0.5, +10.9] | 0.092 | 1.000 |
-| gbdt B_lag1 | gbdt A_base | global_precision | +1.5 pp | [-2.9, +5.3] | 0.665 | 1.000 |
-| gbdt C_uci_macro | gbdt A_base | monthly_precision | +7.1 pp | [+1.4, +14.0] | 0.015 | 0.240 |
-| gbdt C_uci_macro | gbdt A_base | global_precision | +7.3 pp | [+2.9, +12.6] | 0.006 | 0.102 |
-| gbdt D_macro_only | gbdt A_base | monthly_precision | -24.6 pp | [-29.9, -18.2] | 0.000 | 0.000 |
-| gbdt D_macro_only | gbdt A_base | global_precision | -13.3 pp | [-18.6, -7.1] | 0.000 | 0.000 |
+| logreg A_base | gbdt A_base | monthly_precision | -0.9 pp | [-7.1, +7.1] | 0.998 | 1.000 |
+| logreg A_base | gbdt A_base | global_precision | +17.0 pp | [+9.7, +24.3] | <0.001 | 0.024 |
+| logreg A_no_month | gbdt A_no_month | monthly_precision | +10.4 pp | [+0.5, +16.1] | 0.050 | 0.650 |
+| logreg A_no_month | gbdt A_no_month | global_precision | +9.1 pp | [+0.5, +16.0] | 0.050 | 0.650 |
+| logreg C_uci_macro | gbdt C_uci_macro | monthly_precision | -7.6 pp | [-14.2, -0.5] | 0.036 | 0.540 |
+| logreg C_uci_macro | gbdt C_uci_macro | global_precision | +7.8 pp | [+0.5, +14.6] | 0.039 | 0.546 |
+| logreg B_lag1 | gbdt B_lag1 | monthly_precision | -3.3 pp | [-9.5, +3.3] | 0.353 | 1.000 |
+| logreg B_lag1 | gbdt B_lag1 | global_precision | +16.0 pp | [+9.2, +23.8] | <0.001 | 0.024 |
+| logreg A_no_month | logreg A_base | monthly_precision | +3.3 pp | [-3.3, +6.6] | 0.570 | 1.000 |
+| logreg A_no_month | logreg A_base | global_precision | +3.9 pp | [-2.4, +9.7] | 0.258 | 1.000 |
+| logreg B_lag1 | logreg A_base | monthly_precision | +2.8 pp | [-2.4, +5.7] | 0.434 | 1.000 |
+| logreg B_lag1 | logreg A_base | global_precision | +0.5 pp | [-4.4, +5.8] | 0.863 | 1.000 |
+| logreg C_uci_macro | logreg A_base | monthly_precision | +0.5 pp | [-3.3, +4.3] | 0.988 | 1.000 |
+| logreg C_uci_macro | logreg A_base | global_precision | -1.9 pp | [-7.3, +3.9] | 0.600 | 1.000 |
+| logreg D_macro_only | logreg A_base | monthly_precision | -19.9 pp | [-28.7, -12.3] | <0.001 | 0.024 |
+| logreg D_macro_only | logreg A_base | global_precision | -25.2 pp | [-33.6, -17.0] | <0.001 | 0.024 |
+| gbdt A_no_month | gbdt A_base | monthly_precision | -8.1 pp | [-13.7, +0.9] | 0.105 | 1.000 |
+| gbdt A_no_month | gbdt A_base | global_precision | +11.8 pp | [+4.4, +20.9] | 0.004 | 0.072 |
+| gbdt B_lag1 | gbdt A_base | monthly_precision | +5.2 pp | [-0.5, +10.9] | 0.093 | 1.000 |
+| gbdt B_lag1 | gbdt A_base | global_precision | +1.5 pp | [-2.9, +5.3] | 0.666 | 1.000 |
+| gbdt C_uci_macro | gbdt A_base | monthly_precision | +7.1 pp | [+1.4, +14.0] | 0.016 | 0.256 |
+| gbdt C_uci_macro | gbdt A_base | global_precision | +7.3 pp | [+2.9, +12.6] | 0.007 | 0.119 |
+| gbdt D_macro_only | gbdt A_base | monthly_precision | -24.6 pp | [-29.9, -18.2] | <0.001 | 0.024 |
+| gbdt D_macro_only | gbdt A_base | global_precision | -13.3 pp | [-18.6, -7.1] | <0.001 | 0.024 |
 
 ## E1 (unweighted) vs E2 (positive-class weighted) on validation
 

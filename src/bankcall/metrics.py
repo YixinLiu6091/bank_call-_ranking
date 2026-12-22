@@ -95,14 +95,18 @@ def evaluate(y, score, period=None, frac: float = DEFAULT_FRAC) -> dict[str, flo
 
 
 def _fast_metrics(y: np.ndarray, score: np.ndarray, groups: list[np.ndarray], frac: float) -> dict[str, float]:
-    """monthly_precision, global_precision and AP without pandas (used inside the bootstrap)."""
-    hits = ks = 0.0
+    """Headline metrics without pandas (used inside the bootstrap)."""
+    hits = ks = expected_random = 0.0
     for g in groups:
         k = n_top(len(g), frac)
         hits += expected_hits(y[g], score[g], k)
         ks += k
-    return {"monthly_precision": hits / ks, "global_precision": precision_at_k(y, score, frac),
-            "ap": average_precision(y, score)}
+        expected_random += k * y[g].mean()
+    gp = precision_at_k(y, score, frac)
+    base = y.mean()
+    return {"monthly_precision": hits / ks, "global_precision": gp, "ap": average_precision(y, score),
+            "monthly_lift": hits / expected_random if expected_random > 0 else float("nan"),
+            "global_lift": gp / base if base > 0 else float("nan")}
 
 
 def _resample(period: np.ndarray, n_boot: int, seed: int):
@@ -115,7 +119,7 @@ def _resample(period: np.ndarray, n_boot: int, seed: int):
         yield np.concatenate(parts), [np.arange(offsets[i], offsets[i + 1]) for i in range(len(parts))]
 
 
-def bootstrap_ci(y, score, period, metrics=("monthly_precision", "global_precision", "ap"),
+def bootstrap_ci(y, score, period, metrics=("monthly_precision", "global_precision", "ap", "monthly_lift", "global_lift"),
                  n_boot: int = 1000, frac: float = DEFAULT_FRAC, seed: int = 0, alpha: float = 0.05
                  ) -> dict[str, tuple[float, float]]:
     """Percentile bootstrap intervals, resampling calls within each month.
@@ -137,9 +141,11 @@ def paired_bootstrap(y, score_a, score_b, period, metric: str = "monthly_precisi
                      frac: float = DEFAULT_FRAC, seed: int = 0, alpha: float = 0.05) -> dict[str, float]:
     """Paired bootstrap of the difference metric(A) - metric(B) on the *same* resampled calls.
 
-    Returns the observed difference, its percentile CI and a two-sided bootstrap p-value
-    (2 x the smaller share of resampled differences on either side of 0). If the CI contains 0
-    there is not enough evidence that the two models differ on this evaluation set.
+    Returns the observed difference, its percentile CI and a two-sided bootstrap p-value. The
+    p-value uses the finite-sample (+1) correction, p = 2 * min(k_le + 1, k_ge + 1) / (n_boot + 1),
+    where k_le / k_ge count resampled differences <= 0 / >= 0; so it is never 0 and its smallest
+    possible value (the Monte Carlo resolution) is 2 / (n_boot + 1). If the CI contains 0 there is not
+    enough evidence that the two models differ on this evaluation set.
     """
     y = np.asarray(y, dtype=float)
     a, b, period = np.asarray(score_a, dtype=float), np.asarray(score_b, dtype=float), np.asarray(period)
@@ -150,7 +156,7 @@ def paired_bootstrap(y, score_a, score_b, period, metric: str = "monthly_precisi
         diffs.append(_fast_metrics(y[idx], a[idx], groups, frac)[metric]
                      - _fast_metrics(y[idx], b[idx], groups, frac)[metric])
     diffs = np.asarray(diffs)
-    p = 2 * min((diffs <= 0).mean(), (diffs >= 0).mean())
+    p = 2 * (min((diffs <= 0).sum(), (diffs >= 0).sum()) + 1) / (n_boot + 1)
     return {"diff": float(observed), "lo": float(np.quantile(diffs, alpha / 2)),
             "hi": float(np.quantile(diffs, 1 - alpha / 2)), "p_value": float(min(p, 1.0))}
 
@@ -166,3 +172,11 @@ def holm_adjust(p_values) -> np.ndarray:
         running = max(running, min(1.0, (m - rank) * p[i]))
         adjusted[i] = running
     return adjusted
+
+
+def format_p(p: float, n_boot: int | None = None) -> str:
+    """Report a bootstrap p-value without ever printing 'p = 0'."""
+    floor = 2 / (n_boot + 1) if n_boot else 0.001
+    if p <= floor + 1e-12:
+        return f"<{max(floor, 0.001):.3f}" if floor < 0.001 else f"≤{floor:.3f}"
+    return f"{p:.3f}"

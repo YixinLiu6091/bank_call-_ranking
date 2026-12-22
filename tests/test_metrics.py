@@ -71,6 +71,7 @@ def test_paired_bootstrap_detects_clear_difference_and_not_identical_models():
     noise = rng.normal(0, 1, 900)
     res = paired_bootstrap(y, good, noise, period, n_boot=300)
     assert res["diff"] > 0 and res["lo"] > 0 and res["p_value"] < 0.05
+    assert res["p_value"] >= 2 / (300 + 1)  # finite-sample correction: never 0
     same = paired_bootstrap(y, good, good, period, n_boot=100)
     assert same["diff"] == 0 and same["lo"] == 0 and same["hi"] == 0
 
@@ -95,3 +96,24 @@ def test_holm_adjust():
     # sorted p: 0.01*4=0.04, 0.03*3=0.09, 0.04*2=0.08 -> monotone 0.09, 0.2*1=0.2
     assert np.allclose(adj, [0.04, 0.09, 0.09, 0.2])
     assert np.all(adj >= np.array([0.01, 0.04, 0.03, 0.2]))
+
+
+def test_bootstrap_ci_includes_lifts():
+    from bankcall.metrics import bootstrap_ci
+
+    rng = np.random.default_rng(4)
+    period = np.repeat(["A", "B"], 200)
+    y = rng.integers(0, 2, 400)
+    score = y + rng.normal(0, 1, 400)
+    point = evaluate(y, score, period)
+    ci = bootstrap_ci(y, score, period, n_boot=200)
+    for m in ("monthly_lift", "global_lift"):
+        assert ci[m][0] <= point[m] <= ci[m][1]
+
+
+def test_format_p_never_prints_zero():
+    from bankcall.metrics import format_p
+
+    assert format_p(2 / 2001, 2000) == "<0.001"  # resolution of 2,000 resamples
+    assert format_p(0.0565) == "0.057" or format_p(0.0565) == "0.056"
+    assert "0.000" not in format_p(0.0004, 2000)

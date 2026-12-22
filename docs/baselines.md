@@ -55,8 +55,8 @@ Percentage points; bold = 95% interval excludes 0 (unadjusted). All 24 baseline 
 exploratory; `reports/baselines.md` also lists Holm–Bonferroni adjusted p-values over the whole family.
 After the correction only six comparisons remain significant: logistic regression vs GBDT on the
 global metric for A_base (+17.0 pp) and B_lag1 (+16.0 pp), and the four D vs A_base comparisons. All
-other bold entries (e.g. GBDT A_no_month vs A_base globally, Holm p = 0.054; GBDT C vs A_base monthly,
-Holm p = 0.24) are treated as **suggestive**, not established.
+other bold entries (e.g. GBDT A_no_month vs A_base globally, Holm p = 0.072; GBDT C vs A_base monthly,
+Holm p = 0.26) are treated as **suggestive**, not established.
 
 ### Findings
 
@@ -66,7 +66,7 @@ contain 76–79% subscribers versus 52% for random calling (lift ≈ 1.5), with 
 
 **2. Which baseline is "better" depends on the feature set and on the metric.**
 - *Within months*, logistic regression and GBDT do not differ on A_base or B_lag1 (intervals contain 0);
-  logistic regression is ahead on A_no_month and GBDT is ahead on C, both only marginally (p ≈ 0.04–0.05).
+  logistic regression is ahead on A_no_month and GBDT is ahead on C, both only marginally (unadjusted p = 0.036–0.050, not significant after Holm correction).
 - *Globally* (all 2010 calls ranked together), logistic regression is better than GBDT on all four
   feature sets examined in the paired comparisons (A_base, A_no_month, B_lag1, C; +8 to +17 pp). A
   possible explanation — not tested here — is that GBDT fits sharper period-specific patterns from
@@ -78,7 +78,7 @@ A_no_month (79.1% monthly, best global ranking and AP) and GBDT on C (83.9% mont
 
 **3. `month` appears to act as a period identifier — for GBDT, much less for a regularised linear model
 (suggestive).** For GBDT, removing `month` leaves within-month precision statistically unchanged and
-improves the global ranking by +11.8 pp [+4.4, +20.9] (unadjusted p = 0.003; Holm p = 0.054). For logistic regression the selected (strongly regularised,
+improves the global ranking by +11.8 pp [+4.4, +20.9] (unadjusted p = 0.004; Holm p = 0.072). For logistic regression the selected (strongly regularised,
 C = 0.01) model barely relies on `month`, and the difference is not significant (+3.9 pp [−2.4, +9.7]);
 an earlier, weakly regularised fit showed a large effect (see the protocol's change 2), which shows the
 month effect depends on how freely the model can fit it. Logistic regression on A_no_month has the best
@@ -89,7 +89,7 @@ reason why the monthly metric is the primary one.
 - For logistic regression, adding macro data (B, C) does not change monthly or global precision
   significantly.
 - For GBDT, the original UCI macro columns (C) improve within-month precision by +7.1 pp
-  [+1.4, +14.0] (unadjusted p = 0.015, not significant after Holm correction); the lagged external
+  [+1.4, +14.0] (unadjusted p = 0.016, Holm p = 0.26); the lagged external
   series (B_lag1) give +5.2 pp, not significant. Possible reasons:
   the daily `euribor3m` varies slightly within a month, and trees can form customer × macro
   interactions. This needs to be checked again with the neural models.

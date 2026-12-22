@@ -36,7 +36,7 @@ from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 
 from bankcall.data import SPLIT, rolling_folds
-from bankcall.metrics import bootstrap_ci, evaluate, holm_adjust, n_top, paired_bootstrap
+from bankcall.metrics import bootstrap_ci, evaluate, format_p, holm_adjust, n_top, paired_bootstrap
 from bankcall.paths import FIGURES, PROCESSED, REPORTS
 from bankcall.preprocess import Encoded, TabularPreprocessor, feature_columns, feature_set_names, load_model_frame
 
@@ -310,7 +310,7 @@ def write_report(val_df, test_df, roll_df, paired_df, rand_val, rand_test, quick
           "| A | B | metric | A − B | 95% CI | p | p (Holm) |", "|---|---|---|---:|---|---:|---:|"]
     for _, r in paired_df.iterrows():
         L.append(f"| {r.a} | {r.b} | {r.metric} | {r['diff'] * 100:+.1f} pp | [{r.lo * 100:+.1f}, {r.hi * 100:+.1f}] "
-                 f"| {r.p_value:.3f} | {r.p_holm:.3f} |")
+                 f"| {format_p(r.p_value, N_BOOT_PAIRED)} | {format_p(r.p_holm, N_BOOT_PAIRED)} |")
 
     L += ["", "## E1 (unweighted) vs E2 (positive-class weighted) on validation", "",
           "Best validation monthly P@10% for each loss (over the hyper-parameter grid).", "",

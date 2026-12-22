@@ -1,0 +1,33 @@
+model,a,b,question,metric,diff,lo,hi,p_value,p_holm
+logreg,A_no_month,A_base,contribution of `month` (removing it),monthly_precision,0.033175355450236976,-0.033175355450236976,0.06635071090047395,0.5697151424287856,1.0
+logreg,A_no_month,A_base,contribution of `month` (removing it),global_precision,0.03883495145631066,-0.024271844660194164,0.09708737864077666,0.25787106446776614,1.0
+logreg,B_lag1,A_base,incremental value of lagged external macro series,monthly_precision,0.028436018957346043,-0.023696682464455,0.056872037914691975,0.4337831084457771,1.0
+logreg,B_lag1,A_base,incremental value of lagged external macro series,global_precision,0.004854368932038833,-0.043689320388349495,0.058252427184465994,0.862568715642179,1.0
+logreg,C_uci_macro,A_base,incremental value of the original UCI macro columns,monthly_precision,0.004739336492891044,-0.033175355450236976,0.042654028436018954,0.9875062468765617,1.0
+logreg,C_uci_macro,A_base,incremental value of the original UCI macro columns,global_precision,-0.01941747572815533,-0.07281553398058249,0.03883495145631066,0.5997001499250375,1.0
+logreg,C_uci_macro,D_macro_only,contribution of customer and campaign features (given macro),monthly_precision,0.20344592023223196,0.1257646402742052,0.2896323349284861,0.0009995002498750624,0.031984007996002
+logreg,C_uci_macro,D_macro_only,contribution of customer and campaign features (given macro),global_precision,0.23247033441208198,0.15531553398058257,0.3058252427184466,0.0009995002498750624,0.031984007996002
+gbdt,A_no_month,A_base,contribution of `month` (removing it),monthly_precision,-0.08056872037914697,-0.13744075829383884,0.009478672985781977,0.10494752623688156,1.0
+gbdt,A_no_month,A_base,contribution of `month` (removing it),global_precision,0.11812297734627841,0.043648867313915846,0.20873786407766992,0.00399800099950025,0.095952023988006
+gbdt,B_lag1,A_base,incremental value of lagged external macro series,monthly_precision,0.05213270142180093,-0.004739336492891044,0.1090047393364929,0.09295352323838081,1.0
+gbdt,B_lag1,A_base,incremental value of lagged external macro series,global_precision,0.014563106796116498,-0.029126213592232997,0.05339805825242716,0.6656671664167916,1.0
+gbdt,C_uci_macro,A_base,incremental value of the original UCI macro columns,monthly_precision,0.07109004739336489,0.014218009478673022,0.13983017377567125,0.015992003998001,0.351824087956022
+gbdt,C_uci_macro,A_base,incremental value of the original UCI macro columns,global_precision,0.0728155339805826,0.029126213592232997,0.12621359223300976,0.0069965017491254375,0.16091954022988506
+gbdt,C_uci_macro,D_macro_only,contribution of customer and campaign features (given macro),monthly_precision,0.3172368580834988,0.2684465946494767,0.365993263127446,0.0009995002498750624,0.031984007996002
+gbdt,C_uci_macro,D_macro_only,contribution of customer and campaign features (given macro),global_precision,0.20537489764884787,0.1447830155573751,0.2701519670916676,0.0009995002498750624,0.031984007996002
+mlp,A_no_month,A_base,contribution of `month` (removing it),monthly_precision,0.004739336492891044,-0.05213270142180093,0.056872037914691975,1.0,1.0
+mlp,A_no_month,A_base,contribution of `month` (removing it),global_precision,0.029126213592232997,-0.03398058252427183,0.09223300970873782,0.3808095952023988,1.0
+mlp,B_lag1,A_base,incremental value of lagged external macro series,monthly_precision,0.014218009478673022,-0.04739336492891,0.04739336492891,1.0,1.0
+mlp,B_lag1,A_base,incremental value of lagged external macro series,global_precision,0.0,-0.03883495145631066,0.03883495145631066,1.0,1.0
+mlp,C_uci_macro,A_base,incremental value of the original UCI macro columns,monthly_precision,-0.023696682464455,-0.08530805687203791,0.028436018957345932,0.3708145927036482,1.0
+mlp,C_uci_macro,A_base,incremental value of the original UCI macro columns,global_precision,-0.01941747572815533,-0.08252427184466016,0.029126213592232997,0.4197901049475262,1.0
+mlp,C_uci_macro,D_macro_only,contribution of customer and campaign features (given macro),monthly_precision,0.2224032662037959,0.13903184368128957,0.30192115804845726,0.0009995002498750624,0.031984007996002
+mlp,C_uci_macro,D_macro_only,contribution of customer and campaign features (given macro),global_precision,0.2518878101402373,0.1680186509964231,0.32377189742507384,0.0009995002498750624,0.031984007996002
+ft,A_no_month,A_base,contribution of `month` (removing it),monthly_precision,-0.06161137440758291,-0.10426540284360186,0.009478672985782088,0.14592703648175911,1.0
+ft,A_no_month,A_base,contribution of `month` (removing it),global_precision,-0.004854368932038833,-0.06310679611650483,0.06310679611650483,1.0,1.0
+ft,B_lag1,A_base,incremental value of lagged external macro series,monthly_precision,-0.023696682464454888,-0.07109004739336489,0.05213270142180093,0.769615192403798,1.0
+ft,B_lag1,A_base,incremental value of lagged external macro series,global_precision,0.03883495145631066,-0.01941747572815533,0.11165048543689315,0.20089955022488756,1.0
+ft,C_uci_macro,A_base,incremental value of the original UCI macro columns,monthly_precision,-0.028436018957345932,-0.07582938388625593,0.033175355450236976,0.49075462268865566,1.0
+ft,C_uci_macro,A_base,incremental value of the original UCI macro columns,global_precision,-0.004854368932038833,-0.058252427184465994,0.058252427184465994,1.0,1.0
+ft,C_uci_macro,D_macro_only,contribution of customer and campaign features (given macro),monthly_precision,0.2940179981945385,0.20625862166447229,0.3707859609513904,0.0009995002498750624,0.031984007996002
+ft,C_uci_macro,D_macro_only,contribution of customer and campaign features (given macro),global_precision,0.33203883495145636,0.2491797790425175,0.41100675390460106,0.0009995002498750624,0.031984007996002

@@ -128,20 +128,20 @@ FT-Transformer.
 
 | feature set | comparison | A − B [95% CI] | p | p (Holm) |
 |---|---|---:|---:|---:|
-| A_base | MLP − logistic regression | +4.7 pp [−0.5, +10.0] | 0.101 | 0.707 |
-| A_base | MLP − GBDT | +3.8 pp [−1.7, +11.2] | 0.165 | 0.990 |
-| A_base | FT − logistic regression | +3.3 pp [−4.3, +8.1] | 0.640 | 1.000 |
-| A_base | FT − GBDT | +2.4 pp [−4.7, +9.0] | 0.642 | 1.000 |
-| A_no_month | MLP − logistic regression | +1.9 pp [−1.9, +8.5] | 0.271 | 1.000 |
-| A_no_month | MLP − GBDT | +12.3 pp [+3.3, +19.0] | 0.007 | 0.056 |
-| A_no_month | FT − logistic regression | −6.2 pp [−10.9, +1.9] | 0.189 | 0.990 |
-| A_no_month | FT − GBDT | +4.3 pp [−4.7, +11.8] | 0.387 | 1.000 |
+| A_base | MLP − logistic regression | +4.7 pp [−0.5, +10.0] | 0.102 | 0.714 |
+| A_base | MLP − GBDT | +3.8 pp [−1.7, +11.2] | 0.166 | 0.996 |
+| A_base | FT − logistic regression | +3.3 pp [−4.3, +8.1] | 0.641 | 1.000 |
+| A_base | FT − GBDT | +2.4 pp [−4.7, +9.0] | 0.643 | 1.000 |
+| A_no_month | MLP − logistic regression | +1.9 pp [−1.9, +8.5] | 0.272 | 1.000 |
+| A_no_month | MLP − GBDT | +12.3 pp [+3.3, +19.0] | 0.008 | 0.064 |
+| A_no_month | FT − logistic regression | −6.2 pp [−10.9, +1.9] | 0.190 | 0.996 |
+| A_no_month | FT − GBDT | +4.3 pp [−4.7, +11.8] | 0.388 | 1.000 |
 
 ### Findings
 
 **1. RQ1 — no neural model significantly outperforms the baselines.** None of the eight primary
 comparisons is significant after Holm correction. The closest is MLP vs GBDT on A_no_month
-(+12.3 pp, unadjusted p = 0.007, Holm p = 0.056). Against logistic regression, the MLP's advantage on
+(+12.3 pp, unadjusted p = 0.008, Holm p = 0.064). Against logistic regression, the MLP's advantage on
 A_base (+4.7 pp) has an interval that includes 0. Under strict pre-call information and a two-year
 gap between training and test, modern tabular deep learning does not measurably improve call
 prioritisation over a regularised logistic regression on this public dataset.
@@ -153,13 +153,13 @@ differences from logistic regression are small and not significant on either met
 +1.9 pp).
 
 **3. The FT-Transformer does not improve on the MLP.** It is below the MLP on every customer-based
-feature set (e.g. A_no_month −8.1 pp, unadjusted p = 0.016, Holm p = 0.56) and varies more between seeds.
+feature set (e.g. A_no_month −8.1 pp, unadjusted p = 0.017, Holm p = 0.59) and varies more between seeds.
 With ~15 mostly categorical features, ~36k training rows and a strong temporal shift, attention over
 feature tokens brings no measurable benefit — consistent with the benchmarks of Grinsztajn et al. (2022)
 and Shwartz-Ziv & Armon (2022).
 
 **4. Smooth models rank across months better than trees.** On the global metric both neural models are
-similar to logistic regression and far above GBDT on A_base and B_lag1 (+16.0 to +18.9 pp, Holm p < 0.001).
+similar to logistic regression and far above GBDT on A_base and B_lag1 (+16.0 to +18.9 pp, Holm p = 0.042, the smallest value resolvable for 42 tests with 2,000 resamples).
 This matches the baseline finding that GBDT's global ranking is the weakest; a possible explanation is
 again that trees fit period-specific patterns and cannot extrapolate.
 
