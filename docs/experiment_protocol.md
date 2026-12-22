@@ -3,7 +3,11 @@
 Written on 2026-12-19, before any model was scored on the test split. Any later deviation will
 be listed in the "Changes" section at the bottom with its reason.
 
-## Data splits (Step 5)
+Note: before this protocol was written, some exploratory plots (class balance per split, monthly rates,
+interest-rate bins, previous-campaign outcome by period) used labels from the validation and test months;
+feature-level statistics used the training period only. No model had been fitted or scored on those months.
+
+## Data splits
 
 **Primary chronological split** (`bankcall.data.SPLIT`)
 
@@ -22,7 +26,7 @@ model are refitted on *all* months before the block (expanding window) and evalu
 block. Hyper-parameters are **fixed** to the configuration selected on the primary validation
 split; nothing is tuned on the blocks.
 
-## Feature sets (Step 4, `bankcall.preprocess.feature_columns`)
+## Feature sets (`bankcall.preprocess.feature_columns`)
 
 A_base (primary), A_no_month, B_lag1/2/3, C_uci_macro, D_macro_only. Logistic regression uses
 the `_agebins` variant of each set that contains `age`.

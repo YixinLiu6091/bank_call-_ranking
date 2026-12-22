@@ -368,7 +368,7 @@ def main(argv: list[str] | None = None) -> int:
     eur_t = eur[["n", "rate"]].copy()
     eur_t.index = [f"{iv.left:.2f}-{iv.right:.2f}" for iv in eur.index]
     eur_t.index.name = "euribor3m"
-    L += _md_table(eur_t) + ["", "Who was called changes together with the economy (all periods):", ""]
+    L += _md_table(eur_t) + ["", "Customer mix by Euribor level (all periods):", ""]
     yt = by_year.copy()
     L += ["| year | calls | rate | mean euribor3m | cellular share | previously contacted | previous success |",
           "|---|---:|---:|---:|---:|---:|---:|"]

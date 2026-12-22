@@ -1,7 +1,7 @@
 # Predicting Term Deposit Subscriptions Before a Bank Marketing Call
 
-**Research question.** Can deep learning improve the prioritization of bank marketing calls,
-identifying the customers most likely to subscribe to a term deposit *before* the call?
+Code for ranking bank customers by their predicted probability of subscribing to a term deposit,
+using only information available *before* the call.
 
 Data: UCI Bank Marketing (`bank-additional-full.csv`, 41,188 calls, May 2008 – Nov 2010).
 Models (PyTorch): logistic regression baseline, gradient-boosted trees baseline, MLP, FT-Transformer.
@@ -14,16 +14,16 @@ uv sync                    # create .venv and install dependencies
 uv run bankcall-download   # download + validate the UCI data into data/raw/
 uv run bankcall-macro      # (optional) monthly macro series from Eurostat / ECB into data/external/
 uv run bankcall-check      # verification report -> reports/data_check.md + figure
-uv run bankcall-eda        # Step 3 EDA -> reports/eda.md + reports/figures/eda/
-uv run bankcall-preprocess # Step 3b features -> data/processed/features/ + reports/preprocessing.md
-uv run bankcall-baselines  # Steps 5-6 random / logistic regression / GBDT -> reports/baselines.md
-uv run bankcall-deep tune  # Steps 7-8 MLP + FT-Transformer, validation only (long; resumable)
-uv run bankcall-deep test  # Steps 7-8 score test once, paired tests vs baselines -> reports/deep_models.md
+uv run bankcall-eda        # EDA -> reports/eda.md + reports/figures/eda/
+uv run bankcall-preprocess # features -> data/processed/features/ + reports/preprocessing.md
+uv run bankcall-baselines  # random / logistic regression / GBDT -> reports/baselines.md
+uv run bankcall-deep tune  # MLP + FT-Transformer, validation only (long; resumable)
+uv run bankcall-deep test  # score test once, paired tests vs baselines -> reports/deep_models.md
 uv run bankcall-deep rolling # rolling-origin robustness for the neural models -> reports/deep_rolling.md
 uv run bankcall-deep curves  # training curves of the selected configurations
 uv run bankcall-ablations   # E1/E2, seed stability, lift CIs, feature-set comparisons -> reports/ablations.md
-uv run bankcall-evaluate    # Step 9 unified comparison, Precision@K / lift / gains, monthly, forest plot -> reports/evaluation.md
-uv run bankcall-interpret   # Step 10 coefficients + permutation importance -> reports/interpretability.md
+uv run bankcall-evaluate    # unified comparison, Precision@K / lift / gains, monthly, forest plot -> reports/evaluation.md
+uv run bankcall-interpret   # coefficients + permutation importance -> reports/interpretability.md
 uv run pytest              # tests
 ```
 
@@ -36,48 +36,31 @@ https://archive.ics.uci.edu/dataset/222/bank+marketing and run
 ```
 src/bankcall/
   paths.py        project paths
-  data.py         schema, validation, timeline reconstruction, feature groups, leakage list
-  download.py     Step 2: UCI download (handles nested zips)
-  macro.py        Step 2: optional Eurostat / ECB macro series
-  check_data.py   Step 2: data verification report and figure
-  eda.py          Step 3: exploratory analysis (statistics + 8 figures)
-  preprocess.py   Step 3b/4: train-only fitted preprocessing; feature sets A, A_no_month, *_agebins, B_lag1-3, C, D
-  metrics.py      global and monthly Precision@10% / Lift@10%, average precision (AP), bootstrap CIs, Holm correction
-  baselines.py    Steps 5-6: tuned baselines, E1/E2 loss factor, rolling-origin evaluation
+  data.py         schema, validation, timeline reconstruction, splits, feature groups, leakage list
+  download.py     UCI download (handles nested zips)
+  macro.py        optional Eurostat / ECB macro series
+  check_data.py   data verification report and figure
+  eda.py          exploratory statistics and figures
+  preprocess.py   train-only fitted preprocessing; feature sets A, A_no_month, *_agebins, B_lag1-3, C, D
+  metrics.py      global and monthly Precision@K / lift, average precision (AP), bootstrap CIs, Holm correction
+  baselines.py    tuned baselines, E1/E2 loss factor, rolling-origin evaluation
   models/         PyTorch MLP (embeddings) and FT-Transformer
   train.py        training loop: BCEWithLogitsLoss (E1/E2), AdamW, early stopping on validation
-  deep_models.py  Steps 7-8: grid search + seeds (tune), test evaluation + Holm-corrected paired tests (test),
-                  rolling-origin (rolling), checkpoint fingerprints (fingerprint)
+  deep_models.py  grid search + seeds (tune), test scoring + paired tests (test), rolling origin (rolling),
+                  training curves (curves), checkpoint fingerprints (fingerprint)
   ablations.py    loss / seed / lift / feature-set analyses from existing results
-  evaluate.py     Steps 9-10: unified evaluation, figures, business view, cost-benefit
-  interpret.py    Step 10: logistic-regression coefficients and permutation importance
+  evaluate.py     unified evaluation, budget curves, business back-test, cost scenarios
+  interpret.py    logistic-regression coefficients and permutation importance
 docs/
-  literature_review.md   Step 1
-  data_card.md           Step 2: dataset description and key findings
-  eda.md                 Step 3: EDA findings and their consequences for modelling
-  preprocessing.md       Step 3b: preprocessing decisions and findings
-  experiment_protocol.md frozen experimental protocol (splits, models, search spaces, selection)
-  baselines.md           Steps 5-6: baseline results and findings
-  deep_models.md         Steps 7-8: neural model design, how to run, results
-  ablations.md           ablations and sensitivity analyses
-  evaluation.md          Step 9: evaluation and answers to RQ1-RQ3
-reports/                 generated reports and figures
+  data_card.md           dataset, timeline reconstruction, splits, availability assumptions
+  eda.md                 EDA design and outputs
+  preprocessing.md       preprocessing rules and feature sets
+  experiment_protocol.md experimental protocol (splits, models, search spaces, selection, changes)
+  baselines.md           baseline models, procedure, outputs
+  deep_models.md         neural architectures, training, search space, how to run, reproducibility
+  ablations.md           ablation and sensitivity analyses
+  evaluation.md          evaluation, business back-test and interpretability: definitions and outputs
+reports/                 generated tables and figures
 tests/                   pytest
 data/                    raw / external / processed (git-ignored, regenerated by scripts)
 ```
-
-## Progress
-
-- [x] 01 Research question & literature review — `docs/literature_review.md`
-- [x] 02 Data collection & verification — `docs/data_card.md`
-- [x] 03a EDA — `docs/eda.md`, `reports/eda.md`
-- [x] 03b Preprocessing — `docs/preprocessing.md`
-- [x] 04 Feature engineering — feature sets in `docs/preprocessing.md`
-- [x] 05 Chronological split + rolling origin — `docs/experiment_protocol.md`
-- [x] 06 Baselines (random, logistic regression, gradient-boosted trees) — `docs/baselines.md`
-- [x] 07 Deep models (MLP, FT-Transformer) — `docs/deep_models.md`
-- [x] 08 Training, tuning, ablations — `docs/deep_models.md`, `reports/deep_models.md`
-- [x] 09 Evaluation — `docs/evaluation.md`, `reports/evaluation.md`
-- [x] 10 Business application — `docs/evaluation.md` (business view and model choice)
-- [ ] 11 Streamlit dashboard
-- [ ] 12 Final report

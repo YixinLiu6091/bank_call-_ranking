@@ -292,8 +292,7 @@ def main(argv: list[str] | None = None) -> int:
     total_pos = int(y.sum())
     L += ["## Business view: subscribers found with the same calls", "",
           "Back-test on the 2010 test months: expected number of subscribers among the calls each ranking would have "
-          "made (ties at a month's cut-off counted as expected values). This measures how well each model *ranks* "
-          "customers who were called; it is not an estimate of extra sales caused by calling.", ""]
+          "made (ties at a month's cut-off counted as expected values).", ""]
     biz = []
     for b in (0.05, 0.10, 0.20):
         rnd = curves[(curves.model == "random") & (curves.budget == b)].iloc[0]
@@ -320,8 +319,7 @@ def main(argv: list[str] | None = None) -> int:
     r_hits = curves[(curves.model == "random") & (curves.budget == 0.10)].iloc[0]["gain"] * total_pos
     L += ["## Hypothetical cost–benefit sensitivity (A_base, nominal 10% budget)", "",
           f"Value = S × V − N × C with N = {calls} calls, S = subscribers found, V = assumed net contribution per "
-          "subscriber, C = assumed cost per call. The dataset contains **no** real costs, margins or causal uplift; "
-          "these are illustrative scenarios only.", "",
+          "subscriber, C = assumed cost per call (assumed values; the dataset contains no costs or margins).", "",
           "| V (€/subscriber) | C (€/call) | random | " + " | ".join(NAMES[m] for m in MODELS)
           + " | MLP − logistic regression | break-even precision C/V |",
           "|---:|---:|---:|" + "---:|" * len(MODELS) + "---:|---:|"]
@@ -333,10 +331,7 @@ def main(argv: list[str] | None = None) -> int:
             L.append(f"| {v} | {c} | €{rv:,.0f} | " + " | ".join(f"€{vals[m]:,.0f}" for m in MODELS)
                      + f" | €{vals['mlp'] - vals['logreg']:,.0f} | {c / v:.0%} |")
             cb.append({"V": v, "C": c, "random": rv, **vals})
-    L += ["", "With the number of calls fixed, the call cost is the same for every ranking, so the *difference* between "
-          "two models is (ΔS) × V and does not depend on C. Every model's precision in these months (≥ 69% at a 10% "
-          "budget) is far above any break-even precision in the table, so with these assumptions the binding "
-          "constraint is the calling capacity, not the call cost.", ""]
+    L += [""]
     pd.DataFrame(cb).to_csv(RESULTS / "eval_cost_benefit.csv", index=False)
 
     L += ["## 5. Performance per test month", "", "![](figures/eval/eval_monthly.png)", ""]

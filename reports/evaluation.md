@@ -59,7 +59,7 @@ Cells: share of all subscribers reached (precision of the calls made). Budgets a
 
 ## Business view: subscribers found with the same calls
 
-Back-test on the 2010 test months: expected number of subscribers among the calls each ranking would have made (ties at a month's cut-off counted as expected values). This measures how well each model *ranks* customers who were called; it is not an estimate of extra sales caused by calling.
+Back-test on the 2010 test months: expected number of subscribers among the calls each ranking would have made (ties at a month's cut-off counted as expected values).
 
 **Nominal monthly budget 5% — 108 calls (1,073 subscribers in total)**
 
@@ -108,7 +108,7 @@ Back-test on the 2010 test months: expected number of subscribers among the call
 
 ## Hypothetical cost–benefit sensitivity (A_base, nominal 10% budget)
 
-Value = S × V − N × C with N = 211 calls, S = subscribers found, V = assumed net contribution per subscriber, C = assumed cost per call. The dataset contains **no** real costs, margins or causal uplift; these are illustrative scenarios only.
+Value = S × V − N × C with N = 211 calls, S = subscribers found, V = assumed net contribution per subscriber, C = assumed cost per call (assumed values; the dataset contains no costs or margins).
 
 | V (€/subscriber) | C (€/call) | random | logistic regression | GBDT | MLP | FT-Transformer | MLP − logistic regression | break-even precision C/V |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -121,8 +121,6 @@ Value = S × V − N × C with N = 211 calls, S = subscribers found, V = assumed
 | 200 | 2 | €21,591 | €31,578 | €31,978 | €33,578 | €32,978 | €2,000 | 1% |
 | 200 | 5 | €20,958 | €30,945 | €31,345 | €32,945 | €32,345 | €2,000 | 2% |
 | 200 | 10 | €19,903 | €29,890 | €30,290 | €31,890 | €31,290 | €2,000 | 5% |
-
-With the number of calls fixed, the call cost is the same for every ranking, so the *difference* between two models is (ΔS) × V and does not depend on C. Every model's precision in these months (≥ 69% at a 10% budget) is far above any break-even precision in the table, so with these assumptions the binding constraint is the calling capacity, not the call cost.
 
 ## 5. Performance per test month
 

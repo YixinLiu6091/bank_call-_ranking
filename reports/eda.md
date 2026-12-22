@@ -222,7 +222,7 @@ Subscription rate by Euribor level (all periods):
 | 4.00-4.90 | 12,713 | 4.0% |
 | 4.90-5.10 | 14,963 | 5.6% |
 
-Who was called changes together with the economy (all periods):
+Customer mix by Euribor level (all periods):
 
 | year | calls | rate | mean euribor3m | cellular share | previously contacted | previous success |
 |---|---:|---:|---:|---:|---:|---:|
