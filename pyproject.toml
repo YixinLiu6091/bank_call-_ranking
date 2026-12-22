@@ -23,6 +23,7 @@ bankcall-preprocess = "bankcall.preprocess:main"
 bankcall-baselines = "bankcall.baselines:main"
 bankcall-deep = "bankcall.deep_models:main"
 bankcall-ablations = "bankcall.ablations:main"
+bankcall-evaluate = "bankcall.evaluate:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]
