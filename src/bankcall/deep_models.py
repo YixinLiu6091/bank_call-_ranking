@@ -16,9 +16,10 @@ Stage `tune` (never touches the test split)
   4. Save weights (models/deep/), training curves, all validation results and the selection
      (reports/results/deep_selected.json, committed to git = the frozen experiment).
   Re-running: a pair is skipped only if its 3 seed weights and preprocessor exist *and* were
-  trained with the frozen configuration. In a fresh clone (selection committed, weights not),
-  the frozen configuration is retrained for the 3 seeds without re-running the grid; the frozen
-  result files are left untouched. `--force` re-runs the full grid and *replaces* that pair's rows.
+  trained with the frozen configuration. The final weights are committed, so in a fresh clone
+  every pair verifies and is skipped; if the weights are missing, the frozen configuration is
+  retrained for the 3 seeds without re-running the grid (frozen result files untouched).
+  `--force` re-runs the full grid and *replaces* that pair's rows.
 
 Stage `rolling` (robustness, RQ2): for each rolling-origin block, refit the preprocessor and each
   seed of the frozen configuration on all months before the block, training for the *fixed* number

@@ -64,10 +64,11 @@ uv run bankcall-deep curves           # training-curve figures (validation only)
   skipped only if its three seed weights, its preprocessor and a provenance file (`*_meta.json`)
   matching the frozen configuration exist. `--force` re-runs the grid and *replaces* that pair's rows
   in the result files. It can also be run in parts, e.g. `--models mlp` or `--feature-sets A_base`.
-- **Fresh clone.** `reports/results/deep_selected.json` (the frozen selection) is in git, the weights are
-  not. `uv run bankcall-deep tune` then retrains each frozen configuration for the three seeds — no
-  grid search, frozen result files untouched — after which `test` and `rolling` can be run. Retrained
-  networks are not bit-identical to the original run (see Reproducibility).
+- **Fresh clone.** The frozen selection (`reports/results/deep_selected.json`) and the final weights
+  (`models/deep/`) are in git, so `uv run bankcall-deep test` can be run directly; `tune` verifies the
+  weights and skips every pair. If the weights are removed, `tune` retrains each frozen configuration for
+  the three seeds (no grid search, frozen result files untouched); retrained networks are not
+  bit-identical to the original run (see Reproducibility).
 - `test` writes the official results only for the complete design (both models × five feature sets,
   baseline predictions present, 8 primary tests); any partial run writes to `reports/results/partial/`.
 - `rolling` refits each frozen configuration on every rolling block's history for the fixed number of
@@ -80,7 +81,7 @@ uv run bankcall-deep curves           # training-curve figures (validation only)
 
 Outputs: `reports/results/deep_selected.json`, `deep_val.csv`, `deep_curves.csv` (training curves),
 `deep_test.csv`, `deep_test_seeds.csv`, `deep_paired.csv`, `reports/deep_models.md`,
-`reports/figures/deep_test.png`; weights in `models/deep/` (not in git).
+`reports/figures/deep_test.png`; weights in `models/deep/` (committed, with preprocessor and `*_meta.json` provenance).
 
 ## Reproducibility
 

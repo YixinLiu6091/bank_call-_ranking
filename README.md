@@ -49,14 +49,16 @@ uv run bankcall-check      # verification report -> reports/data_check.md + figu
 uv run bankcall-eda        # EDA -> reports/eda.md + reports/figures/eda/
 uv run bankcall-preprocess # features -> data/processed/features/ + reports/preprocessing.md
 uv run bankcall-baselines  # random / logistic regression / GBDT -> reports/baselines.md
-uv run bankcall-deep tune  # MLP + FT-Transformer, validation only (long; resumable)
+uv run bankcall-deep tune --force  # MLP + FT-Transformer grid search, validation only (hours; resumable).
+                                  # Without --force, the committed weights are verified and reused.
+                                  # --force replaces the committed weights and validation results.
 uv run bankcall-deep test  # score test once, paired tests vs baselines -> reports/deep_models.md
 uv run bankcall-deep rolling # rolling-origin robustness for the neural models -> reports/deep_rolling.md
 uv run bankcall-deep curves  # training curves of the selected configurations
 uv run bankcall-ablations   # E1/E2, seed stability, lift CIs, feature-set comparisons -> reports/ablations.md
 uv run bankcall-evaluate    # unified comparison, Precision@K / lift / gains, monthly, forest plot -> reports/evaluation.md
 uv run bankcall-interpret   # coefficients + permutation importance -> reports/interpretability.md
-uv run bankcall-sequence tune && uv run bankcall-sequence test  # exploratory MLP + macro LSTM (post-hoc)
+uv run bankcall-sequence tune && uv run bankcall-sequence test  # exploratory MLP + macro LSTM (post-hoc); tune replaces models/sequence/
 uv run bankcall-dashboard-data # aggregate tables for the dashboard -> dashboard/data/ (no customer rows)
 uv run pytest              # tests
 ```

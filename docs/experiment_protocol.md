@@ -119,9 +119,10 @@ E1 = unweighted loss, E2 = positive class weighted by n_neg / n_pos of the train
    - *Official vs partial test runs.* The test stage writes official results only when all models,
      all five neural feature sets and all baseline predictions are present, and checks that the
      primary family contains its 8 pre-specified tests; partial runs go to `reports/results/partial/`.
-   - *Reproducibility.* Weights are not in git. In a fresh clone, the tune stage retrains the
-     *frozen* configurations (3 seeds) instead of skipping or re-running the grid; a pair is skipped
-     only if weights, preprocessor and a provenance file matching the frozen configuration exist.
+   - *Reproducibility.* At the time of this change the weights were not in git (they are committed since
+     change 6). Without them, the tune stage retrains the *frozen* configurations (3 seeds) instead of
+     skipping or re-running the grid; a pair is skipped only if weights, preprocessor and a provenance
+     file matching the frozen configuration exist.
 5. **2026-12-22, following a second code review.** No model, configuration or prediction is changed.
    - *Bootstrap p-values.* Paired-bootstrap p-values now use the finite-sample (+1) correction,
      p = 2·min(k≤0 + 1, k≥0 + 1)/(n + 1), so they are never reported as 0; values at the resolution limit
@@ -139,4 +140,11 @@ E1 = unweighted loss, E2 = positive class weighted by n_neg / n_pos of the train
    - *Additional exploratory analyses* (`bankcall-ablations`): E1 vs E2 on validation, seed stability and
      single-seed sensitivity, lift intervals for every model, and 32 within-model feature-set comparisons
      (one exploratory family, Holm–Bonferroni).
+6. **2026-12-23.** No model, configuration or prediction of the main experiments is changed.
+   - *Weights committed.* The final checkpoints (`models/deep/`, `models/sequence/`, about 8 MB) are now in
+     git with their preprocessors and provenance files, so a fresh clone can verify them and score the
+     test months without retraining; smoke-test weights (`*_quick.pt`) stay out of git.
+   - *Post-hoc sequence experiment.* An exploratory customer MLP + macroeconomic LSTM was added after the
+     test results above were known. It is not part of this protocol, has its own Holm family and is
+     documented in `docs/sequence_experiment.md`.
 
