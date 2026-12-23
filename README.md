@@ -24,12 +24,44 @@ uv run bankcall-deep curves  # training curves of the selected configurations
 uv run bankcall-ablations   # E1/E2, seed stability, lift CIs, feature-set comparisons -> reports/ablations.md
 uv run bankcall-evaluate    # unified comparison, Precision@K / lift / gains, monthly, forest plot -> reports/evaluation.md
 uv run bankcall-interpret   # coefficients + permutation importance -> reports/interpretability.md
+uv run bankcall-dashboard-data # aggregate tables for the dashboard -> dashboard/data/ (no customer rows)
 uv run pytest              # tests
 ```
 
 If the UCI download fails, download the zip by hand from
 https://archive.ics.uci.edu/dataset/222/bank+marketing and run
 `uv run bankcall-download --from-file path/to/bank+marketing.zip`.
+
+## Interactive dashboard
+
+```bash
+uv sync
+uv run streamlit run streamlit_app.py      # opens http://localhost:8501
+```
+
+The dashboard (Streamlit + Plotly) reads only committed files — `reports/results/*.csv` and the aggregate
+tables in `dashboard/data/` — so it runs from a fresh clone without data downloads, model weights or
+retraining. Pages:
+
+| page | content |
+|---|---|
+| Project Overview | dataset and test-set KPIs, research questions, workflow, primary vs exploratory results |
+| Data Explorer | subscription rate by job, education, age, month, previous outcome and split; date / split / job / education / age filters |
+| Model Comparison | 4 models × 5 feature sets, 5 metrics with 95% bootstrap CIs, heatmap, Precision@K / lift / gains curves, Holm-adjusted forest plot, downloadable table |
+| Marketing Budget Simulator | calls, expected subscribers, precision, lift, coverage, cost, gross / net value vs random ranking for a 1–100% monthly budget |
+| Model Explainability | logistic-regression coefficients and permutation importance (A_base) per model |
+| Temporal Robustness | monthly Precision@10%, monthly base rate, rolling-origin blocks (2009 development vs 2010 out-of-sample), seed stability, feature-set ablation |
+
+Notes:
+
+- The Job / Education / Age filters of the Data Explorer need the public UCI rows locally
+  (`uv run bankcall-download`); without them the page uses the committed one-way aggregates and only the
+  date and split filters apply.
+- The simulator reads the saved budget curves (`eval_curves.csv`): each month the top ceil(budget × customers)
+  are called and random ranking uses the same calls. Value per subscriber and cost per call are assumptions.
+- After re-running the evaluation, refresh the aggregates with `uv run bankcall-dashboard-data`.
+- Code: `streamlit_app.py`, `dashboard/` (separate from the modelling code in `src/bankcall/`);
+  tests: `tests/test_dashboard.py`, `tests/test_simulator.py`.
 
 ## Repository layout
 
@@ -51,6 +83,11 @@ src/bankcall/
   ablations.py    loss / seed / lift / feature-set analyses from existing results
   evaluate.py     unified evaluation, budget curves, business back-test, cost scenarios
   interpret.py    logistic-regression coefficients and permutation importance
+  dashboard_data.py aggregate (non-identifying) tables for the dashboard
+streamlit_app.py  dashboard entry point
+dashboard/
+  data_loader.py, simulator.py, charts.py, components.py, theme.py, views/ (one module per page)
+  data/           committed aggregate tables
 docs/
   data_card.md           dataset, timeline reconstruction, splits, availability assumptions
   eda.md                 EDA design and outputs

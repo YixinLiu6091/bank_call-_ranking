@@ -11,7 +11,8 @@ dependencies = [
     "scikit-learn>=1.4",
     "torch>=2.2",
     "matplotlib>=3.8",
-    "streamlit>=1.35",
+    "streamlit>=1.50",
+    "plotly>=5.20",
 ]
 
 [project.scripts]
@@ -25,6 +26,7 @@ bankcall-deep = "bankcall.deep_models:main"
 bankcall-ablations = "bankcall.ablations:main"
 bankcall-evaluate = "bankcall.evaluate:main"
 bankcall-interpret = "bankcall.interpret:main"
+bankcall-dashboard-data = "bankcall.dashboard_data:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]
@@ -38,3 +40,4 @@ packages = ["src/bankcall"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
