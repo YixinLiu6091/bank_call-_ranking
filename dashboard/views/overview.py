@@ -75,7 +75,7 @@ def render() -> None:
     st.write("")
 
     section("Main results on the test months")
-    st.markdown(f"Primary feature sets {tag('primary')} — the eight pre-registered comparisons use these two sets. "
+    st.markdown(f"Primary feature sets {tag('primary')} — the eight pre-specified comparisons use these two sets. "
                 f"Results for B_lag1, C_uci_macro and D_macro_only are {tag('exploratory')} and are on the "
                 "Model Comparison page.", unsafe_allow_html=True)
     st.plotly_chart(charts.model_bars(unified, "monthly_precision", PRIMARY_SETS, height=420,

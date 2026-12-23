@@ -65,7 +65,7 @@ def render() -> None:
     c1, c2 = st.columns([1.2, 2], gap="medium")
     with c1:
         family = st.radio("Family", ["primary", "exploratory"], horizontal=True,
-                          format_func=lambda f: "Primary (8 pre-registered tests)" if f == "primary"
+                          format_func=lambda f: "Primary (8 pre-specified tests)" if f == "primary"
                           else "Exploratory")
     with c2:
         fsel = st.multiselect("Feature sets", sorted(paired.loc[paired["family"] == family, "feature_set"].unique(),
