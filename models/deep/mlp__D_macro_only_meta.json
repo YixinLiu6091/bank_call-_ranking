@@ -1,0 +1,30 @@
+{
+  "label": "E1 dropout=0.3, emb_dim=8, hidden=[256, 128], lr=0.001, weight_decay=0.0001",
+  "params": {
+    "loss": "E1",
+    "dropout": 0.3,
+    "emb_dim": 8,
+    "hidden": [
+      256,
+      128
+    ],
+    "lr": 0.001,
+    "weight_decay": 0.0001
+  },
+  "best_epochs": {
+    "0": 3,
+    "1": 1,
+    "2": 1
+  },
+  "weights_sha256": {
+    "0": "069919bab943e7cb05234f2bc0f16baec7f99388d9a7da1c23bc032981f9aa4e",
+    "1": "265f0602747e2baaa86dd906087cdacd67512bcb391c17f8528155c066fdd46a",
+    "2": "ddf72b8c4800629b2f95984112b44aba7e0037294f00bb56a1b949724a9b8864"
+  },
+  "preprocessor_sha256": "ade9fc8b420b62f22acfbd31daa093365c4290a90dba8db37d56dd2588d2798c",
+  "data_sha256": "74adfc578bf77a7ff4bb1ba4a9f8709d9e3c6907342959c2c8416847e0afb4d8",
+  "code_commit": "bdd5ca8",
+  "torch": "2.16.0",
+  "written": "2026-12-22T17:40:26",
+  "note": "fingerprints added after training, for weights produced by the frozen tuning run"
+}

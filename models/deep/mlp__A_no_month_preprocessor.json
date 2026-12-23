@@ -1,0 +1,112 @@
+{
+  "numeric": [
+    "age",
+    "campaign",
+    "previous",
+    "pdays_contacted",
+    "days_since_prev"
+  ],
+  "categorical": [
+    "job",
+    "marital",
+    "education",
+    "default",
+    "housing",
+    "loan",
+    "contact",
+    "day_of_week",
+    "poutcome"
+  ],
+  "min_count": 20,
+  "means": {
+    "age": 39.695533348056536,
+    "campaign": 1.1397508020586549,
+    "previous": 0.06495095409918536,
+    "pdays_contacted": 0.0074536219081272085,
+    "days_since_prev": 0.01295641829261893
+  },
+  "stds": {
+    "age": 9.397944592188994,
+    "campaign": 0.5036891924321152,
+    "previous": 0.20715326037683426,
+    "pdays_contacted": 0.08601200746743384,
+    "days_since_prev": 0.15862317803675632
+  },
+  "vocab": {
+    "job": [
+      "admin.",
+      "blue-collar",
+      "entrepreneur",
+      "housemaid",
+      "management",
+      "retired",
+      "self-employed",
+      "services",
+      "student",
+      "technician",
+      "unemployed",
+      "unknown"
+    ],
+    "marital": [
+      "divorced",
+      "married",
+      "single",
+      "unknown"
+    ],
+    "education": [
+      "basic.4y",
+      "basic.6y",
+      "basic.9y",
+      "high.school",
+      "professional.course",
+      "university.degree",
+      "unknown"
+    ],
+    "default": [
+      "no",
+      "unknown"
+    ],
+    "housing": [
+      "no",
+      "unknown",
+      "yes"
+    ],
+    "loan": [
+      "no",
+      "unknown",
+      "yes"
+    ],
+    "contact": [
+      "cellular",
+      "telephone"
+    ],
+    "day_of_week": [
+      "fri",
+      "mon",
+      "thu",
+      "tue",
+      "wed"
+    ],
+    "poutcome": [
+      "failure",
+      "nonexistent",
+      "success"
+    ]
+  },
+  "rare_levels": {
+    "job": [],
+    "marital": [],
+    "education": [
+      "illiterate"
+    ],
+    "default": [
+      "yes"
+    ],
+    "housing": [],
+    "loan": [],
+    "contact": [],
+    "day_of_week": [],
+    "poutcome": []
+  },
+  "n_train": 36224
+}

@@ -11,9 +11,9 @@ data/processed/*
 data/external/*
 !data/**/.gitkeep
 
-# Model artifacts
-/models/
-*.pt
+# Model artifacts: the final checkpoints in models/ (~8 MB) are committed so the test results can be
+# reproduced without training; smoke-test weights are not
+*_quick.pt
 *.ckpt
 
 # OS / editors

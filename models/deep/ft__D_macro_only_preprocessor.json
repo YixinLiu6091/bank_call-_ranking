@@ -1,0 +1,28 @@
+{
+  "numeric": [
+    "emp.var.rate",
+    "cons.price.idx",
+    "cons.conf.idx",
+    "euribor3m",
+    "nr.employed"
+  ],
+  "categorical": [],
+  "min_count": 20,
+  "means": {
+    "emp.var.rate": 0.4288703621908127,
+    "cons.price.idx": 93.63088576634276,
+    "cons.conf.idx": -41.14028820671378,
+    "euribor3m": 3.997779952517668,
+    "nr.employed": 5186.459866386926
+  },
+  "stds": {
+    "emp.var.rate": 1.3107645367932739,
+    "cons.price.idx": 0.5139601490040607,
+    "cons.conf.idx": 4.017880074964353,
+    "euribor3m": 1.4964866738578972,
+    "nr.employed": 50.875672945556616
+  },
+  "vocab": {},
+  "rare_levels": {},
+  "n_train": 36224
+}
