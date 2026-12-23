@@ -27,6 +27,7 @@ bankcall-ablations = "bankcall.ablations:main"
 bankcall-evaluate = "bankcall.evaluate:main"
 bankcall-interpret = "bankcall.interpret:main"
 bankcall-dashboard-data = "bankcall.dashboard_data:main"
+bankcall-sequence = "bankcall.sequence_experiment:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

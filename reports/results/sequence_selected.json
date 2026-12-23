@@ -1,0 +1,31 @@
+{
+  "key": "mlp_lstm__A_base",
+  "status": "post-hoc exploratory (designed after the main test results were seen)",
+  "feature_set": "A_base",
+  "lag": 1,
+  "series": [
+    "unemployment",
+    "hicp_yoy",
+    "consumer_confidence",
+    "euribor3m_ecb"
+  ],
+  "base_mlp_params": {
+    "emb_dim": 16,
+    "hidden": [
+      256,
+      128
+    ],
+    "dropout": 0.1,
+    "lr": 0.001,
+    "weight_decay": 1e-05
+  },
+  "params": {
+    "loss": "E2",
+    "lstm_hidden": 16,
+    "window": 6
+  },
+  "label": "E2 lstm_hidden=16, window=6",
+  "n_configs": 8,
+  "val_monthly_precision_mean": 0.6780432309442549,
+  "val_monthly_precision_sd": 0.008589117673800642
+}

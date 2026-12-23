@@ -110,9 +110,9 @@ def render() -> None:
             hovertemplate="<b>%{y}</b><br>%{x:.1f} subscribers<br>Precision: %{customdata[1]:.1f}%<br>"
                           "Net value: €%{customdata[0]:,.0f}<extra></extra>"))
         per = allm[allm["model"] == "perfect"].iloc[0]
-        fig.add_vline(x=per["subscribers"], line=dict(color=MUTED, dash="dot"),
-                      annotation_text=f"perfect ranking {per['subscribers']:.0f}", annotation_position="bottom left")
-        fig.update_xaxes(title="Expected subscribers identified", rangemode="tozero")
+        fig.add_vline(x=per["subscribers"], line=dict(color=MUTED, dash="dot"))
+        fig.update_xaxes(title=f"Expected subscribers identified (dotted line: perfect ranking, "
+                               f"{per['subscribers']:.0f})", rangemode="tozero")
         fig.update_yaxes(autorange="reversed")
         st.plotly_chart(style(fig, 380, f"All models under the same budget ({o.calls} calls)", legend=False),
                         width="stretch")
