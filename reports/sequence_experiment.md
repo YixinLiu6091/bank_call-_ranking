@@ -4,6 +4,8 @@
 
 Selected configuration: `E2 lstm_hidden=16, window=6` (customer branch = frozen MLP A_base settings {'emb_dim': 16, 'hidden': [256, 128], 'dropout': 0.1, 'lr': 0.001, 'weight_decay': 1e-05}); 8 configurations tried with seed 0; macro window ends 1 month before the call month.
 
+Window length, LSTM hidden size and loss weighting were selected on validation; the frozen MLP A_base uses the unweighted loss (E1), so differences from the MLP are not due to the sequence branch alone. Distinct macro windows: 10 training months with calls (of 13 calendar months), 7 validation, 9 test.
+
 ## Validation (seed 0 grid, then seeds 1-2 for the selection)
 
 | config | seed | best epoch | monthly P@10% | AP |

@@ -25,7 +25,9 @@ customer numeric features + categorical embeddings (feature set A_base) ──�
 - Each series is standardised with the mean and SD of the months covered by the training windows only.
 - One window per calendar month; the LSTM runs once per month and its output is looked up by a month index
   (passed as the last column of `x_num`, never used as a numeric feature).
-- Customer branch and optimiser settings are copied from the frozen MLP A_base selection.
+- Customer branch architecture and optimiser settings are copied from the frozen MLP A_base selection; window
+  length, LSTM hidden size and loss weighting are selected on validation (the frozen MLP A_base uses E1, the selected
+  hybrid uses E2), so a difference from the MLP is not attributable to the sequence branch alone.
 
 ## Search and evaluation
 
@@ -40,6 +42,7 @@ customer numeric features + categorical embeddings (feature set A_base) ──�
 
 ## Constraint
 
-The training months contain only 13 distinct macro windows (validation 7, test 9). All customers in a month
+The training period spans 13 calendar months, but only 10 contain calls, so there are 10 distinct training
+windows (validation 7, test 9). All customers in a month
 share the same window, so the sequence branch can change the within-month ranking only through its interaction
 with customer features.

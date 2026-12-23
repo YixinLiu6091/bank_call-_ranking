@@ -10,13 +10,15 @@ comparisons form their own exploratory family; it does not change any primary re
 Design
   * Customer branch: feature set A_base, encoded exactly as for the MLP (preprocessor fitted on the
     training months only); architecture and optimiser settings copied from the frozen MLP A_base
-    selection, so the only change is the added macro sequence.
+    selection. The window length, LSTM hidden size and loss weighting (E1/E2) are selected on
+    validation, so a difference from the MLP reflects the sequence branch AND that selection
+    (the frozen MLP A_base uses E1).
   * Sequence branch: the four external monthly series (unemployment, HICP inflation, consumer
     confidence, 3-month Euribor) for the W months ending one month BEFORE the call month
     (t-W ... t-1; the one-month lag matches feature set B_lag1). Each series is standardised with
     the mean and SD of the months that appear in the training windows only.
-  * All customers in a month share one window, so there are only 13 distinct windows in the
-    training months (7 in validation, 9 in test). The LSTM output is concatenated with the customer
+  * All customers in a month share one window. The training period spans 13 calendar months but
+    only 10 of them contain calls, so there are 10 distinct training windows (7 validation, 9 test). The LSTM output is concatenated with the customer
     representation, so it can affect the within-month ranking only through interactions.
   * Grid (seed 0): LSTM hidden size {16, 32} x window {6, 12} x loss {E1, E2}; selection rule, early
     stopping, seeds and seed ensemble are the same as for the other neural models.
@@ -240,6 +242,9 @@ def write_report(sel: dict, test_row: dict, seeds: pd.DataFrame, paired: pd.Data
          f"Selected configuration: `{sel['label']}` (customer branch = frozen MLP A_base settings "
          f"{sel['base_mlp_params']}); {sel['n_configs']} configurations tried with seed 0; macro window ends "
          f"{sel['lag']} month before the call month.", "",
+         "Window length, LSTM hidden size and loss weighting were selected on validation; the frozen MLP A_base "
+         "uses the unweighted loss (E1), so differences from the MLP are not due to the sequence branch alone. "
+         "Distinct macro windows: 10 training months with calls (of 13 calendar months), 7 validation, 9 test.", "",
          "## Validation (seed 0 grid, then seeds 1-2 for the selection)", "",
          "| config | seed | best epoch | monthly P@10% | AP |", "|---|---:|---:|---:|---:|"]
     for _, r in val.iterrows():
