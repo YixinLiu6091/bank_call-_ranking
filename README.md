@@ -4,7 +4,12 @@ Code for ranking bank customers by their predicted probability of subscribing to
 using only information available *before* the call.
 
 Data: UCI Bank Marketing (`bank-additional-full.csv`, 41,188 calls, May 2008 – Nov 2010).
-Models (PyTorch): logistic regression baseline, gradient-boosted trees baseline, MLP, FT-Transformer.
+Models:
+
+- Traditional baselines (scikit-learn): logistic regression and gradient-boosted decision trees.
+- Deep learning models (PyTorch): MLP and FT-Transformer.
+- Exploratory hybrid model (PyTorch): customer MLP combined with an LSTM encoder for historical macroeconomic sequences.
+
 Main metric: Precision@10% / Lift@10% on later months (chronological split).
 
 ## Quick start
@@ -12,7 +17,7 @@ Main metric: Precision@10% / Lift@10% on later months (chronological split).
 ```bash
 uv sync                    # create .venv and install dependencies
 uv run bankcall-download   # download + validate the UCI data into data/raw/
-uv run bankcall-macro      # (optional) monthly macro series from Eurostat / ECB into data/external/
+uv run bankcall-macro      # monthly Eurostat / ECB series into data/external/; required for B_lag1-3 and the LSTM experiment
 uv run bankcall-check      # verification report -> reports/data_check.md + figure
 uv run bankcall-eda        # EDA -> reports/eda.md + reports/figures/eda/
 uv run bankcall-preprocess # features -> data/processed/features/ + reports/preprocessing.md
@@ -71,7 +76,7 @@ src/bankcall/
   paths.py        project paths
   data.py         schema, validation, timeline reconstruction, splits, feature groups, leakage list
   download.py     UCI download (handles nested zips)
-  macro.py        optional Eurostat / ECB macro series
+  macro.py        Eurostat / ECB macro series (needed for B_lag1-3 and the LSTM experiment)
   check_data.py   data verification report and figure
   eda.py          exploratory statistics and figures
   preprocess.py   train-only fitted preprocessing; feature sets A, A_no_month, *_agebins, B_lag1-3, C, D

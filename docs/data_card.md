@@ -14,7 +14,7 @@ regenerated in `reports/data_check.md`.
 | Rows × columns | 41,188 × 21 (20 inputs + target `y`) |
 | Period | May 2008 – November 2010, rows ordered by date |
 | SHA-256 of `bank-additional-full.csv` | `74adfc578bf77a7ff4bb1ba4a9f8709d9e3c6907342959c2c8416847e0afb4d8` (downloaded 2026-12-19) |
-| External series (optional) | Eurostat `une_rt_m`, `prc_hicp_manr`, `ei_bsco_m`; ECB `FM.M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA`; 2006-01 to 2011-12 |
+| External series (needed for B_lag1–3 and the LSTM experiment) | Eurostat `une_rt_m`, `prc_hicp_manr`, `ei_bsco_m`; ECB `FM.M.U2.EUR.RT.MM.EURIBOR3MD_.HSTA`; 2006-01 to 2011-12 |
 
 ## Variables
 
